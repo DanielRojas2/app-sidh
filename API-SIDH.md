@@ -24,11 +24,11 @@ flowchart TD
     F --> G["3. Gerente/Propietario inicia sesión (JWT)"]
     G --> H["Configura habitaciones/piezas del establecimiento"]
     G --> I["Da de alta y habilita/suspende Dependientes"]
-    H --> J["4. Gerente o Dependiente registra ingresos diarios (Parte Diaria)"]
+    H --> J["4. Gerente o Dependiente carga Parte Diaria (detalles en lote o S/M)"]
     I --> J
-    J --> K["Registra salidas (PATCH /partes-diarias/{id}/salida)"]
-    K --> L["5. Consulta y Resumen Diario (Llegaron, Salieron, Permanecen)"]
-    L --> M["Admin consulta reportes globales para control turístico"]
+    J --> K["Sube respaldo único JPG/PNG/WEBP/PDF (SHA-256 + sello HMAC)"]
+    K --> L["5. Consulta, Resumen Diario y verificación de integridad del respaldo"]
+    L --> M["Admin consulta reportes globales y audita integridad documental"]
 ```
 
 ### Reglas de Negocio Críticas para la UI en Angular 22
@@ -342,91 +342,108 @@ Habilita o suspende el acceso de un dependiente (`ACTIVO` o `SUSPENDIDO`):
 
 ---
 
-### 4.7 Flujo 4 — Registro y Consulta de Partes Diarias (`/api/v1/partes-diarias`)
+### 4.7 Flujo 4 — Registro Maestro-Detalle de Partes Diarias, S/M y Respaldo (`/api/v1/partes-diarias`)
+
+Cada establecimiento registra **una única Parte Diaria por fecha** (`UNIQUE(id_establecimiento, fecha)`) en arquitectura **Maestro-Detalle**:
+- **Cabecera (`partes_diarias`)**: `id_establecimiento`, `fecha`, `sin_movimiento` (`true` = `S/M`), `observaciones` y los campos de seguridad del archivo `respaldo`.
+- **Detalle (`partes_diarias_detalle`)**: arreglo `detalles[]` con todos los movimientos del día (`LLEGO`, `SALIO`, `PERMANECE`).
 
 #### `POST /api/v1/partes-diarias` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
-Registra el ingreso de un huésped en una habitación perteneciente al establecimiento autorizado. Si `fecha_ingreso` u `hora_ingreso` se omiten, el backend asigna automáticamente la fecha/hora actual de Bolivia (`America/La_Paz`).
+Carga atómica de la Parte Diaria completa del día (con su lista de `detalles` o marcada como **Sin Movimiento `S/M`**).
 
-**Request (Ejemplo huésped boliviano):**
+**Request (Ejemplo con movimientos `LLEGO`, `SALIO`, `PERMANECE`):**
 ```json
 {
-  "nombre_completo": "Camila A. Soto Tangara",
-  "procedencia": "Oruro",
-  "nro_ci_pasaporte": "14803151-1A",
-  "edad": 20,
-  "estado_civil": "SOLTERO",
-  "id_habitacionestablecimiento": 1,
-  "id_nacionalidad": 1,
-  "id_profesion": 1,
-  "fecha_ingreso": "2026-12-02",
-  "hora_ingreso": "14:30:00"
+  "id_establecimiento": 1,
+  "fecha": "2026-12-02",
+  "sin_movimiento": false,
+  "detalles": [
+    {
+      "tipo_movimiento": "LLEGO",
+      "hora_movimiento": "14:00:00",
+      "nombre_completo": "Camila A. Soto Tangara",
+      "procedencia": "Oruro",
+      "nro_ci_pasaporte": "14803151-1A",
+      "edad": 20,
+      "estado_civil": "SOLTERO",
+      "id_habitacionestablecimiento": 1,
+      "id_nacionalidad": 1,
+      "id_profesion": 1
+    },
+    {
+      "tipo_movimiento": "SALIO",
+      "hora_movimiento": "09:00:00",
+      "nombre_completo": "Araceli Salome Chinche"
+    },
+    {
+      "tipo_movimiento": "PERMANECE",
+      "nombre_completo": "David J. Bravo Mendizabal",
+      "id_habitacionestablecimiento": 1,
+      "id_nacionalidad": 1
+    }
+  ]
 }
 ```
 
-**Request (Ejemplo huésped extranjero con procedencia abierta u omitida):**
+**Request (Ejemplo día Sin Movimiento — `S/M`):**
 ```json
 {
-  "nombre_completo": "Mateo Gomez",
-  "procedencia": "Salta, Argentina",
-  "nro_ci_pasaporte": "PAS-ARG-99887766",
-  "edad": 29,
-  "estado_civil": "CONCUBINO",
-  "id_habitacionestablecimiento": 1,
-  "id_nacionalidad": 2,
-  "id_profesion": 2
+  "id_establecimiento": 1,
+  "fecha": "2026-11-30",
+  "sin_movimiento": true,
+  "detalles": []
 }
 ```
+*(Si `sin_movimiento=true` y `observaciones` se omite, el backend guarda automáticamente `"S/M"`).*
 
-**Response `201 Created`:**
+**Campos obligatorios por `tipo_movimiento`:**
+- `LLEGO`: `nombre_completo`, `nro_ci_pasaporte`, `edad`, `estado_civil`, `id_habitacionestablecimiento`, `id_nacionalidad`, `id_profesion` (`procedencia` y `hora_movimiento` opcionales).
+- `PERMANECE`: `nombre_completo`, `id_habitacionestablecimiento`, `id_nacionalidad`.
+- `SALIO`: `nombre_completo` (`hora_movimiento` opcional).
+
+#### `POST /api/v1/partes-diarias/{parte_id}/respaldo` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
+Adjunta el archivo de respaldo físico escaneado/fotografiado mediante **`multipart/form-data`** (campo `file`).
+
+- **Formatos permitidos**: `.jpg`, `.jpeg`, `.png`, `.webp`, `.pdf` (validados por **magic bytes** reales y tamaño máximo configurado en `MAX_RESPALDO_SIZE_MB`).
+- **Control anti-duplicado**: calcula `SHA-256` del contenido; si ese archivo ya fue subido en otra Parte Diaria (incluso renombrado), devuelve **`409 Conflict`**.
+- **Control anti-alteración**: genera un sello criptográfico **`HMAC-SHA256`** vinculando `(id_establecimiento, fecha, sha256, tamano_bytes, mime_type)` y guarda `respaldo_metadatos` (dimensiones/EXIF/versión PDF y marca de tiempo). Una vez sellado, el respaldo es inmutable.
+
+**Response `200 OK`:** devuelve el objeto `ParteDiariaResponse` completo con `respaldo`, `respaldo_sha256`, `respaldo_hmac`, `respaldo_mime_type`, `respaldo_tamano_bytes` y `respaldo_metadatos`.
+
+#### `GET /api/v1/partes-diarias/{parte_id}/verificar-respaldo` *(`ADMIN`, `GERENTE_PROPIETARIO`)*
+Recalcula en tiempo real el `SHA-256`, la firma binaria y el sello `HMAC-SHA256` del archivo almacenado para auditar que no haya sido alterado ni a nivel de bytes ni de metadatos.
 ```json
 {
-  "id": 10,
-  "nombre_completo": "Camila A. Soto Tangara",
-  "procedencia": "Oruro",
-  "nro_ci_pasaporte": "14803151-1A",
-  "edad": 20,
-  "estado_civil": "SOLTERO",
-  "id_habitacionestablecimiento": 1,
-  "id_nacionalidad": 1,
-  "id_profesion": 1,
-  "fecha_ingreso": "2026-12-02",
-  "hora_ingreso": "14:30:00",
-  "fecha_salida": null,
-  "hora_salida": null,
-  "registrado_por": 3,
-  "creado_en": "2026-12-02T18:30:05Z"
-}
-```
-
-#### `PATCH /api/v1/partes-diarias/{parte_id}/salida` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
-Registra la salida del huésped. Si se envía `{}` vacío, usa la fecha y hora actuales de Bolivia.
-```json
-{
-  "fecha_salida": "2026-12-03",
-  "hora_salida": "09:15:00"
+  "parte_id": 1,
+  "integro": true,
+  "respaldo_sha256": "8b1a9953c4611296a827abf8c47804d7...",
+  "motivos": []
 }
 ```
 
 #### `GET /api/v1/partes-diarias` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
-Consulta filtrable (respetando aislamiento por rol):
-- `establecimiento_id` (opcional)
-- `fecha_ingreso` (`YYYY-MM-DD`, opcional)
-- `id_nacionalidad` (opcional)
-- `procedencia` (opcional)
+Lista las Partes Diarias con sus `detalles` y metadatos de respaldo (con aislamiento por rol). Queries opcionales: `establecimiento_id`, `fecha` (`YYYY-MM-DD`), `sin_movimiento` (`true`/`false`).
+
+#### `GET /api/v1/partes-diarias/{parte_id}` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
+Obtiene el detalle completo de una Parte Diaria específica.
 
 #### `GET /api/v1/partes-diarias/resumen-diario` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
-Genera el reporte equivalente al formulario físico de **Partes Diarias** para una fecha específica:
-- Query obligatorio: `fecha=YYYY-MM-DD`
-- Query opcional: `establecimiento_id=1`
+Genera el reporte equivalente al formulario físico para una fecha y establecimiento específicos:
+- Queries obligatorios: `fecha=YYYY-MM-DD` y `establecimiento_id=1`
 
 **Response `200 OK`:**
 ```json
 {
+  "id_partediaria": 1,
   "fecha": "2026-12-02",
-  "establecimiento_id": 1,
-  "llegaron": [ /* ParteDiariaResponse[] con fecha_ingreso == fecha */ ],
-  "salieron": [ /* ParteDiariaResponse[] con fecha_salida == fecha */ ],
-  "permanecen": [ /* ParteDiariaResponse[] que ingresaron antes y siguen hospedados */ ]
+  "id_establecimiento": 1,
+  "sin_movimiento": false,
+  "observaciones": null,
+  "respaldo": "est_1/a9c1...png",
+  "respaldo_sha256": "8b1a9953...",
+  "llegaron": [ /* ParteDiariaDetalleResponse[] */ ],
+  "salieron": [ /* ParteDiariaDetalleResponse[] */ ],
+  "permanecen": [ /* ParteDiariaDetalleResponse[] */ ]
 }
 ```
 
@@ -441,6 +458,7 @@ export type Rol = 'ADMIN' | 'GERENTE_PROPIETARIO' | 'DEPENDIENTE';
 export type EstadoUsuario = 'PENDIENTE' | 'ACTIVO' | 'RECHAZADO' | 'SUSPENDIDO';
 export type EstadoEstablecimiento = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'SUSPENDIDO';
 export type EstadoCivil = 'SOLTERO' | 'CASADO' | 'DIVORCIADO' | 'VIUDO' | 'CONCUBINO';
+export type TipoMovimiento = 'LLEGO' | 'SALIO' | 'PERMANECE';
 
 export interface TokenResponse {
   access_token: string;
@@ -457,35 +475,62 @@ export interface UsuarioMe {
   ultimo_acceso: string | null;
 }
 
-export interface ParteDiariaCreate {
+export interface ParteDiariaDetalleCreate {
+  tipo_movimiento: TipoMovimiento;
+  hora_movimiento?: string | null;
   nombre_completo: string;
   procedencia?: string | null;
-  nro_ci_pasaporte: string;
-  edad: number;
-  estado_civil: EstadoCivil;
-  id_habitacionestablecimiento: number;
-  id_nacionalidad: number;
-  id_profesion: number;
-  fecha_ingreso?: string | null;
-  hora_ingreso?: string | null;
+  nro_ci_pasaporte?: string | null;
+  edad?: number | null;
+  estado_civil?: EstadoCivil | null;
+  id_habitacionestablecimiento?: number | null;
+  id_nacionalidad?: number | null;
+  id_profesion?: number | null;
 }
 
-export interface ParteDiaria extends ParteDiariaCreate {
+export interface ParteDiariaDetalle extends ParteDiariaDetalleCreate {
   id: number;
-  fecha_ingreso: string;
-  hora_ingreso: string;
-  fecha_salida: string | null;
-  hora_salida: string | null;
+  id_partediaria: number;
+}
+
+export interface ParteDiariaCreate {
+  id_establecimiento: number;
+  fecha?: string | null;
+  sin_movimiento: boolean;
+  observaciones?: string | null;
+  detalles: ParteDiariaDetalleCreate[];
+}
+
+export interface ParteDiaria {
+  id: number;
+  id_establecimiento: number;
+  fecha: string;
+  sin_movimiento: boolean;
+  observaciones: string | null;
+  respaldo: string | null;
+  respaldo_nombre_original: string | null;
+  respaldo_mime_type: string | null;
+  respaldo_tamano_bytes: number | null;
+  respaldo_sha256: string | null;
+  respaldo_hmac: string | null;
+  respaldo_metadatos: Record<string, unknown> | null;
   registrado_por: number;
   creado_en: string;
+  actualizado_en: string;
+  detalles: ParteDiariaDetalle[];
 }
 
 export interface ResumenDiario {
+  id_partediaria: number | null;
   fecha: string;
-  establecimiento_id: number | null;
-  llegaron: ParteDiaria[];
-  salieron: ParteDiaria[];
-  permanecen: ParteDiaria[];
+  id_establecimiento: number;
+  sin_movimiento: boolean;
+  observaciones: string | null;
+  respaldo: string | null;
+  respaldo_sha256: string | null;
+  llegaron: ParteDiariaDetalle[];
+  salieron: ParteDiariaDetalle[];
+  permanecen: ParteDiariaDetalle[];
 }
 ```
 

@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/favicon.ico",
+          "/index.html",
+          "/manifest.webmanifest",
+          "/*.css",
+          "/*.js"
+        ]
+      }
+    },
+    {
+      "name": "assets",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": [
+          "/images/**",
+          "/media/**",
+          "/*.woff",
+          "/*.woff2",
+          "/*.svg",
+          "/*.png",
+          "/*.webp"
+        ]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "catalogos-publicos-sin-pii",
+      "urls": [
+        "/api/v1/catalogos/categorias",
+        "/api/v1/catalogos/tipos-establecimiento",
+        "/api/v1/catalogos/departamentos",
+        "/api/v1/catalogos/estados-civiles"
+      ],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "maxSize": 20,
+        "maxAge": "12h",
+        "timeout": "5s"
+      }
+    }
+  ]
+}

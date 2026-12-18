@@ -1,0 +1,412 @@
+// ============================================================================
+// Componentes Globales Reutilizables — SIDH Oruro
+// ============================================================================
+
+.card {
+  background: var(--sidh-surface);
+  border: 1px solid var(--sidh-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 1.25rem;
+
+  @media (min-width: 768px) {
+    padding: 1.5rem;
+  }
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--sidh-border);
+
+  h2, h3 {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+}
+
+// Botones accesibles (mín. 44px de área táctil en móvil)
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 42px;
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+
+  &:focus-visible {
+    outline: 3px solid rgba(88, 9, 16, 0.35);
+    outline-offset: 2px;
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+.btn-primary {
+  background: var(--sidh-primary);
+  color: var(--sidh-text-inverse);
+  box-shadow: 0 4px 12px rgba(88, 9, 16, 0.22);
+
+  &:hover:not(:disabled) {
+    background: var(--sidh-primary-hover);
+  }
+}
+
+.btn-secondary {
+  background: var(--sidh-surface);
+  color: var(--sidh-text);
+  border-color: var(--sidh-border-strong);
+
+  &:hover:not(:disabled) {
+    background: var(--sidh-surface-muted);
+    border-color: var(--sidh-text-muted);
+  }
+}
+
+.btn-soft {
+  background: var(--sidh-primary-soft);
+  color: var(--sidh-primary);
+  border-color: var(--sidh-primary-border);
+
+  &:hover:not(:disabled) {
+    background: #f9e2e4;
+  }
+}
+
+.btn-success {
+  background: var(--sidh-success);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: #166534;
+  }
+}
+
+.btn-danger {
+  background: var(--sidh-danger);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: #991b1b;
+  }
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--sidh-text-secondary);
+
+  &:hover:not(:disabled) {
+    background: var(--sidh-surface-muted);
+    color: var(--sidh-text);
+  }
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  border-radius: var(--radius-sm);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+// Formularios
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+
+.form-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sidh-text);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+
+  .req {
+    color: var(--sidh-danger);
+  }
+}
+
+.form-control,
+.form-select,
+.form-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.85rem;
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  color: var(--sidh-text);
+  background: var(--sidh-surface);
+  border: 1.5px solid var(--sidh-border-strong);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+  &::placeholder {
+    color: var(--sidh-text-muted);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--sidh-primary);
+    box-shadow: 0 0 0 3px rgba(88, 9, 16, 0.14);
+  }
+
+  &.is-invalid,
+  &.ng-invalid.ng-touched {
+    border-color: var(--sidh-danger);
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.1);
+  }
+
+  &:disabled {
+    background: var(--sidh-surface-muted);
+    color: var(--sidh-text-muted);
+    cursor: not-allowed;
+  }
+}
+
+.form-textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.form-hint {
+  font-size: 0.78rem;
+  color: var(--sidh-text-muted);
+}
+
+.form-error {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--sidh-danger);
+}
+
+// Grids responsivos para formularios y KPIs
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.875rem;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.875rem;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 1024px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.875rem;
+
+  @media (min-width: 1024px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+// Tablas responsivas
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--sidh-border);
+  border-radius: var(--radius-md);
+}
+
+.sidh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+
+  th {
+    text-align: left;
+    padding: 0.75rem 1rem;
+    background: var(--sidh-surface-muted);
+    color: var(--sidh-text-secondary);
+    font-weight: 600;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--sidh-border);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--sidh-border);
+    vertical-align: middle;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tbody tr:hover {
+    background: #fafafa;
+  }
+}
+
+// Encabezado de página interno
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+
+  .page-title {
+    margin: 0;
+    font-size: 1.45rem;
+    color: var(--sidh-text);
+
+    @media (min-width: 768px) {
+      font-size: 1.7rem;
+    }
+  }
+
+  .page-subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.9rem;
+    color: var(--sidh-text-secondary);
+  }
+}
+
+// KPI Cards
+.kpi-card {
+  background: var(--sidh-surface);
+  border: 1px solid var(--sidh-border);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.25rem;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  .kpi-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--sidh-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .kpi-value {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: var(--sidh-primary);
+    line-height: 1.15;
+  }
+
+  .kpi-meta {
+    font-size: 0.78rem;
+    color: var(--sidh-text-muted);
+  }
+}
+
+// Alert banners
+.alert {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  border: 1px solid transparent;
+
+  &.alert-info {
+    background: var(--sidh-info-bg);
+    color: #1e3a8a;
+    border-color: #bfdbfe;
+  }
+
+  &.alert-warning {
+    background: var(--sidh-warning-bg);
+    color: #78350f;
+    border-color: #fde68a;
+  }
+
+  &.alert-danger {
+    background: var(--sidh-danger-bg);
+    color: #7f1d1d;
+    border-color: #fecaca;
+  }
+
+  &.alert-success {
+    background: var(--sidh-success-bg);
+    color: #14532d;
+    border-color: #bbf7d0;
+  }
+}
+
+// Spinner CSS puro (sin dependencias)
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: sidh-spin 0.65s linear infinite;
+}
+
+@keyframes sidh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// Impresión limpia (Resumen Diario)
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+  .card {
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+  }
+}

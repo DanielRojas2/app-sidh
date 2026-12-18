@@ -1,1 +1,94 @@
-/* You can add global styles to this file, and also import other style files */
+// ============================================================================
+// Estilos Globales — SIDH Oruro
+// Fuentes locales (OFL / PISLEA): Plus Jakarta Sans (títulos) + Inter (cuerpo)
+// ============================================================================
+@use 'styles/tokens';
+@use 'styles/components';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-body);
+  color: var(--sidh-text);
+  background-color: var(--sidh-bg);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6, .font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+a {
+  color: var(--sidh-primary);
+  text-underline-offset: 3px;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+// Accesibilidad: enlace skip-to-content (WCAG 2.1 AA / PIGE)
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.text-muted {
+  color: var(--sidh-text-muted);
+}
+
+.text-secondary {
+  color: var(--sidh-text-secondary);
+}
+
+.text-danger {
+  color: var(--sidh-danger);
+}
+
+.text-success {
+  color: var(--sidh-success);
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.flex-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mt-1 { margin-top: 0.5rem; }
+.mt-2 { margin-top: 1rem; }
+.mt-3 { margin-top: 1.5rem; }
+.mb-1 { margin-bottom: 0.5rem; }
+.mb-2 { margin-bottom: 1rem; }
+.mb-3 { margin-bottom: 1.5rem; }

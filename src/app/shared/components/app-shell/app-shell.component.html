@@ -1,0 +1,102 @@
+<div class="shell">
+  <!-- Backdrop móvil para drawer -->
+  @if (drawerOpen()) {
+    <div class="drawer-backdrop no-print" (click)="closeDrawer()"></div>
+  }
+
+  <!-- Sidebar institucional (fija en escritorio, deslizable en móvil/tablet) -->
+  <aside class="sidebar no-print" [class.open]="drawerOpen()" aria-label="Menú principal">
+    <div class="sidebar-brand">
+      <img src="images/logos/culturas-circular-240.png" alt="SIDH Oruro" width="42" height="42" />
+      <div class="sidebar-brand-text">
+        <strong class="font-display">SIDH ORURO</strong>
+        <span>Partes Diarias</span>
+      </div>
+      <button type="button" class="drawer-close" (click)="closeDrawer()" aria-label="Cerrar menú">✕</button>
+    </div>
+
+    <div class="sidebar-user">
+      <span class="user-role-pill">{{ roleLabel() }}</span>
+      <span class="user-email" [title]="auth.user()?.correo ?? ''">{{ auth.user()?.correo }}</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      @for (item of navItems(); track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: item.route === '/partes-diarias' }"
+          class="nav-link"
+          (click)="closeDrawer()"
+        >
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <a routerLink="/perfil/cambiar-password" class="footer-link" (click)="closeDrawer()">
+        Cambiar contraseña
+      </a>
+      <button type="button" class="footer-link danger" (click)="logout()">
+        Cerrar sesión
+      </button>
+      <div class="sidebar-escudo">
+        <img src="images/escudos/ESCUDO-LETRAS-BLANCAS.png" alt="Gobierno Autónomo Departamental de Oruro" width="70" />
+      </div>
+    </div>
+  </aside>
+
+  <!-- Contenido principal -->
+  <div class="shell-main">
+    <header class="topbar no-print">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="menu-btn"
+          (click)="drawerOpen.set(true)"
+          aria-label="Abrir menú de navegación"
+        >
+          ☰
+        </button>
+        <span class="topbar-brand font-display">SIDH Oruro</span>
+      </div>
+
+      <div class="topbar-right">
+        <span class="role-chip">{{ roleLabel() }}</span>
+        <a routerLink="/perfil/cambiar-password" class="btn btn-ghost btn-sm hide-mobile">
+          Seguridad
+        </a>
+        <button type="button" class="btn btn-soft btn-sm" (click)="logout()">
+          Salir
+        </button>
+      </div>
+    </header>
+
+    @if (isOffline()) {
+      <div class="offline-bar no-print" role="status">
+        Modo sin conexión: puede consultar catálogos en caché; reconéctese para enviar Partes Diarias.
+      </div>
+    }
+
+    <main class="shell-content" id="main-content">
+      <router-outlet />
+    </main>
+
+    <!-- Barra de navegación inferior móvil (PWA one-thumb ergonomics) -->
+    <nav class="bottom-nav no-print" aria-label="Navegación rápida móvil">
+      @for (item of mobileNavItems(); track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: item.route === '/partes-diarias' }"
+          class="bottom-nav-item"
+        >
+          <span class="bn-indicator"></span>
+          <span class="bn-label">{{ item.shortLabel }}</span>
+        </a>
+      }
+    </nav>
+  </div>
+</div>

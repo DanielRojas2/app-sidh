@@ -1,0 +1,32 @@
+{
+  "name": "SIDH - Sistema de Información Departamental de Hospedaje",
+  "short_name": "SIDH Oruro",
+  "description": "Sistema oficial de registro y control de Partes Diarias de hospedaje — Gobierno Autónomo Departamental de Oruro.",
+  "theme_color": "#580910",
+  "background_color": "#F6F7F9",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "start_url": "/",
+  "lang": "es-BO",
+  "icons": [
+    {
+      "src": "images/logos/culturas-circular-240.png",
+      "sizes": "240x240",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/logos/logo-culturas-nr-300x300.png",
+      "sizes": "300x300",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/logos/culturas-circular-1200.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
