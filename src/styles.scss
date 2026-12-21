@@ -43,6 +43,14 @@ img {
   display: block;
 }
 
+// Evitar que el reset global rompa los tiles de Leaflet (OpenStreetMap)
+.leaflet-container img,
+.leaflet-pane img,
+.leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
 // Accesibilidad: enlace skip-to-content (WCAG 2.1 AA / PIGE)
 .sr-only {
   position: absolute;

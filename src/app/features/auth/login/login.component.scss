@@ -2,11 +2,13 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(160deg, #580910 0%, #3b050a 58%, #280205 100%);
+  background: #230407;
 
   @media (min-width: 960px) {
+    height: 100dvh;
+    overflow: hidden;
     display: grid;
-    grid-template-columns: 1.05fr 1fr;
+    grid-template-columns: 1.1fr 1fr;
     background: var(--sidh-bg);
   }
 }
@@ -14,65 +16,102 @@
 .brand-panel {
   position: relative;
   color: #fff;
-  padding: 2rem 1.5rem 2.25rem;
+  background-image: url('/images/virgen-socavon.jfif');
+  background-size: cover;
+  background-position: center 22%;
+  padding: 1.5rem 1.25rem 2.25rem;
+  min-height: 210px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
+  overflow: hidden;
 
   @media (min-width: 960px) {
-    background: linear-gradient(155deg, #640b13 0%, #45060b 55%, #2a0206 100%);
-    padding: 3rem;
-    text-align: left;
-    align-items: flex-start;
+    min-height: 100%;
+    padding: 2.5rem 2.5rem;
+    text-align: center;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.brand-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 3, 6, 0.74) 0%,
+    rgba(40, 5, 10, 0.48) 46%,
+    rgba(22, 3, 6, 0.84) 100%
+  );
+  z-index: 0;
+
+  @media (min-width: 960px) {
+    background: linear-gradient(
+      180deg,
+      rgba(22, 3, 6, 0.76) 0%,
+      rgba(36, 5, 9, 0.32) 48%,
+      rgba(20, 2, 5, 0.86) 100%
+    );
   }
 }
 
 .help-btn {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
-  width: 34px;
-  height: 34px;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.12);
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(4px);
   color: #fff;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   cursor: pointer;
   display: grid;
   place-items: center;
   transition: background var(--transition-fast);
 
   &:hover {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(88, 9, 16, 0.75);
   }
 }
 
 .brand-content {
+  position: relative;
+  z-index: 1;
   width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
+  max-width: 460px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.25rem;
+  justify-content: center;
+  gap: 0.75rem;
 
   @media (min-width: 960px) {
-    align-items: flex-start;
-    gap: 1.75rem;
+    height: 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 0 0.5rem;
   }
+}
+
+.brand-titles {
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
 }
 
 .brand-kicker {
   display: none;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #f3c6ca;
+  color: #fbd5d8;
 
   @media (min-width: 960px) {
     display: inline-block;
@@ -82,78 +121,33 @@
 
 .brand-name {
   margin: 0;
-  font-size: 2.35rem;
+  font-size: 2.3rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: #fff;
+  line-height: 1.05;
 
   @media (min-width: 960px) {
-    font-size: 3rem;
+    font-size: 3.1rem;
   }
 }
 
 .brand-subtitle {
-  margin: 0.25rem 0 0;
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.88);
-  max-width: 300px;
+  margin: 0.3rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.96);
+  max-width: 320px;
 
   @media (min-width: 960px) {
-    font-size: 1.08rem;
-    max-width: 400px;
-  }
-}
-
-.brand-logo-wrap {
-  padding: 0.5rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 70%);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-}
-
-.brand-logo {
-  width: 132px;
-  height: 132px;
-  object-fit: contain;
-  border-radius: 50%;
-
-  @media (min-width: 960px) {
-    width: 156px;
-    height: 156px;
-  }
-}
-
-.brand-highlights {
-  display: none;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  gap: 0.65rem;
-  font-size: 0.9rem;
-  color: rgba(255, 255, 255, 0.86);
-
-  li {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-
-    &::before {
-      content: '✓';
-      color: #f4c76c;
-      font-weight: 700;
-    }
-  }
-
-  @media (min-width: 960px) {
-    display: flex;
-    flex-direction: column;
+    font-size: 1.12rem;
+    max-width: 420px;
   }
 }
 
 .brand-escudo-desktop {
   display: none;
-  margin-top: 0.5rem;
-  opacity: 0.95;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
 
   @media (min-width: 960px) {
     display: block;
@@ -161,52 +155,66 @@
 }
 
 .form-panel {
+  position: relative;
+  z-index: 2;
   flex: 1;
+  margin-top: -1.4rem;
   background: var(--sidh-surface);
-  border-radius: 32px 32px 0 0;
-  padding: 2rem 1.5rem 2rem;
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22);
+  border-radius: 26px 26px 0 0;
+  padding: 1.35rem 1.25rem 1rem;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
 
   @media (min-width: 960px) {
+    margin-top: 0;
     border-radius: 0;
     box-shadow: none;
     background: var(--sidh-bg);
-    align-items: center;
-    padding: 2.5rem;
+    padding: 1.5rem 2rem;
+    overflow-y: auto;
   }
 }
 
 .form-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 400px;
 
   @media (min-width: 960px) {
     background: var(--sidh-surface);
     border: 1px solid var(--sidh-border);
     border-radius: var(--radius-xl);
-    padding: 2.25rem 2rem;
+    padding: 1.65rem 1.85rem 1.25rem;
     box-shadow: var(--shadow-md);
   }
 }
 
 .form-header {
   text-align: center;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.1rem;
 
   h2 {
     margin: 0;
-    font-size: 1.75rem;
+    font-size: 1.55rem;
     color: var(--sidh-primary-dark);
   }
 
   p {
-    margin: 0.35rem 0 0;
-    font-size: 0.9rem;
+    margin: 0.2rem 0 0;
+    font-size: 0.86rem;
     color: var(--sidh-text-secondary);
   }
+}
+
+.compact-group {
+  margin-bottom: 0.75rem;
+}
+
+.compact-input {
+  min-height: 40px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.9rem;
 }
 
 .password-field {
@@ -215,19 +223,19 @@
   align-items: center;
 
   .form-control {
-    padding-right: 4.8rem;
+    padding-right: 4.6rem;
   }
 
   .toggle-pwd {
     position: absolute;
-    right: 0.55rem;
+    right: 0.45rem;
     background: transparent;
     border: none;
     color: var(--sidh-primary);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
-    padding: 0.35rem 0.45rem;
+    padding: 0.3rem 0.4rem;
     border-radius: var(--radius-sm);
 
     &:hover {
@@ -237,25 +245,28 @@
 }
 
 .submit-btn {
-  margin-top: 0.75rem;
-  min-height: 48px;
-  font-size: 0.98rem;
+  margin-top: 0.45rem;
+  min-height: 44px;
+  font-size: 0.94rem;
 }
 
 .register-cta {
   text-align: center;
-  margin-top: 1.35rem;
-  padding-top: 1.15rem;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
   border-top: 1px solid var(--sidh-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 
   p {
-    margin: 0 0 0.25rem;
-    font-size: 0.86rem;
+    margin: 0;
+    font-size: 0.82rem;
     color: var(--sidh-text-secondary);
   }
 
   .register-link {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 700;
     color: var(--sidh-primary);
     text-decoration: underline;
@@ -267,21 +278,17 @@
 }
 
 .form-footer {
-  margin-top: 1.5rem;
+  margin-top: 0.85rem;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
+  justify-content: center;
 
-  .escudo-mobile {
+  .escudo-footer {
+    width: 68px;
+    height: auto;
+
     @media (min-width: 960px) {
-      width: 72px;
+      width: 64px;
     }
-  }
-
-  .security-note {
-    font-size: 0.74rem;
-    color: var(--sidh-text-muted);
   }
 }
 
@@ -299,7 +306,7 @@
 .help-modal {
   background: var(--sidh-surface);
   border-radius: var(--radius-lg);
-  padding: 1.5rem;
-  width: min(460px, 100%);
+  padding: 1.35rem;
+  width: min(440px, 100%);
   box-shadow: var(--shadow-lg);
 }

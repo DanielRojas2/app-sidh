@@ -1,6 +1,8 @@
 <main class="login-page">
-  <!-- Panel institucional (cabecera en móvil, columna izquierda en escritorio) -->
+  <!-- Panel institucional con imagen de la Virgen del Socavón -->
   <section class="brand-panel" aria-label="Identidad SIDH Oruro">
+    <div class="brand-scrim" aria-hidden="true"></div>
+
     <button
       type="button"
       class="help-btn"
@@ -18,55 +20,39 @@
         <p class="brand-subtitle">Sistema de Información Departamental de Hospedaje</p>
       </div>
 
-      <div class="brand-logo-wrap">
-        <img
-          src="images/logos/culturas-circular-240.png"
-          alt="Logo Secretaría Departamental de Cultura y Turismo Oruro"
-          class="brand-logo"
-          width="156"
-          height="156"
-        />
-      </div>
-
-      <ul class="brand-highlights" aria-label="Características del sistema">
-        <li>Registro digital diario de huéspedes y movimientos (Partes Diarias).</li>
-        <li>Respaldo físico sellado criptográficamente (SHA-256 / HMAC).</li>
-        <li>Acceso seguro por roles para Administración, Gerentes y Recepción.</li>
-      </ul>
-
       <div class="brand-escudo-desktop">
         <img
           src="images/escudos/ESCUDO-LETRAS-BLANCAS.png"
           alt="Escudo Gobierno Autónomo Departamental de Oruro"
-          width="96"
+          width="84"
         />
       </div>
     </div>
   </section>
 
-  <!-- Panel de formulario (hoja redondeada en móvil, panel limpio en escritorio) -->
+  <!-- Panel de formulario compacto sin scroll -->
   <section class="form-panel" aria-label="Formulario de inicio de sesión">
     <div class="form-card">
       <header class="form-header">
         <h2>Inicia Sesión</h2>
-        <p>Ingresa tus credenciales para acceder a tu panel</p>
+        <p>Ingresa tus credenciales para acceder</p>
       </header>
 
       @if (errorBanner()) {
-        <div class="alert alert-danger mb-2" role="alert">
+        <div class="alert alert-danger mb-1" role="alert" style="padding: 0.55rem 0.75rem; font-size: 0.82rem;">
           <span>{{ errorBanner() }}</span>
         </div>
       }
 
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-        <div class="form-group">
+        <div class="form-group compact-group">
           <label class="form-label" for="login-correo">
             Correo Electrónico <span class="req">*</span>
           </label>
           <input
             id="login-correo"
             type="email"
-            class="form-control"
+            class="form-control compact-input"
             formControlName="correo"
             autocomplete="username"
             placeholder="usuario@establecimiento.bo"
@@ -79,7 +65,7 @@
           }
         </div>
 
-        <div class="form-group">
+        <div class="form-group compact-group">
           <label class="form-label" for="login-password">
             Contraseña <span class="req">*</span>
           </label>
@@ -87,7 +73,7 @@
             <input
               id="login-password"
               [type]="showPassword() ? 'text' : 'password'"
-              class="form-control"
+              class="form-control compact-input"
               formControlName="password"
               autocomplete="current-password"
               placeholder="Ingrese su contraseña"
@@ -124,7 +110,7 @@
       <div class="register-cta">
         <p>¿Aún no tienes una cuenta?</p>
         <a routerLink="/solicitud-registro" class="register-link">
-          Solicita el alta de tu establecimiento aquí
+          Regístrate Aquí
         </a>
       </div>
 
@@ -132,10 +118,9 @@
         <img
           src="images/escudos/ESCUDO-LETRAS-NEGRAS.png"
           alt="Gobierno Autónomo Departamental de Oruro"
-          class="escudo-mobile"
-          width="88"
+          class="escudo-footer"
+          width="74"
         />
-        <span class="security-note">Conexión segura · Normativa PISI / ISO 27001</span>
       </footer>
     </div>
   </section>
@@ -148,15 +133,14 @@
           <h3 id="help-title" style="margin: 0; color: var(--sidh-primary);">Ayuda — SIDH Oruro</h3>
           <button type="button" class="btn btn-ghost btn-sm" (click)="helpOpen.set(false)" aria-label="Cerrar">✕</button>
         </div>
-        <p class="text-secondary" style="font-size: 0.9rem;">
-          El <strong>Sistema de Información Departamental de Hospedaje (SIDH)</strong> permite a los hoteles, hostales, residenciales y alojamientos del departamento de Oruro registrar sus <strong>Partes Diarias</strong> de forma digital.
+        <p class="text-secondary" style="font-size: 0.88rem;">
+          El <strong>Sistema de Información Departamental de Hospedaje (SIDH)</strong> permite registrar las <strong>Partes Diarias</strong> de forma digital.
         </p>
-        <ul style="font-size: 0.86rem; color: var(--sidh-text-secondary); padding-left: 1.1rem;">
-          <li><strong>Propietarios o Gerentes nuevos:</strong> utilicen <em>"Solicita el alta de tu establecimiento"</em>. Un administrador revisará y habilitará su acceso.</li>
-          <li><strong>Dependientes / Recepcionistas:</strong> soliciten sus credenciales directamente al Gerente o Propietario de su establecimiento.</li>
-          <li><strong>Cuenta bloqueada:</strong> tras 5 intentos fallidos, el acceso se bloquea temporalmente por seguridad.</li>
+        <ul style="font-size: 0.84rem; color: var(--sidh-text-secondary); padding-left: 1.1rem;">
+          <li><strong>Propietarios o Gerentes nuevos:</strong> utilicen <em>"Regístrate Aquí"</em> para solicitar el alta de su establecimiento.</li>
+          <li><strong>Dependientes / Recepcionistas:</strong> soliciten sus credenciales al Gerente o Propietario de su establecimiento.</li>
         </ul>
-        <div style="display: flex; justify-content: flex-end; margin-top: 1rem;">
+        <div style="display: flex; justify-content: flex-end; margin-top: 0.85rem;">
           <button type="button" class="btn btn-primary btn-sm" (click)="helpOpen.set(false)">Entendido</button>
         </div>
       </div>

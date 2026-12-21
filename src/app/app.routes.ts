@@ -160,14 +160,17 @@ export const routes: Routes = [
         ],
       },
 
-      // Seguridad / Perfil
+      // Perfil (datos de cuenta + cambiar contraseña)
+      {
+        path: 'perfil',
+        loadComponent: () =>
+          import('./features/auth/perfil/perfil.component').then((m) => m.PerfilComponent),
+        title: 'Mi Perfil — SIDH Oruro',
+      },
       {
         path: 'perfil/cambiar-password',
-        loadComponent: () =>
-          import('./features/auth/cambiar-password/cambiar-password.component').then(
-            (m) => m.CambiarPasswordComponent
-          ),
-        title: 'Cambiar Contraseña — SIDH Oruro',
+        redirectTo: 'perfil',
+        pathMatch: 'full',
       },
 
       { path: '', redirectTo: 'login', pathMatch: 'full' },

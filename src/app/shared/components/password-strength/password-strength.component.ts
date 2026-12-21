@@ -5,34 +5,34 @@ import { evaluatePisiPassword } from '../../../core/validators/sidh.validators';
   selector: 'app-password-strength',
   standalone: true,
   template: `
-    <div class="pisi-box" role="region" aria-label="Requisitos de contraseña PISI">
+    <div class="pisi-box" role="region" aria-label="Requisitos de contraseña">
       <div class="pisi-bar">
         <div class="pisi-fill" [style.width.%]="scorePercent()" [class]="levelClass()"></div>
       </div>
-      <ul class="pisi-rules">
-        <li [class.ok]="rules().minLength">Mínimo 10 caracteres</li>
-        <li [class.ok]="rules().hasUpper">1 letra mayúscula (A-Z)</li>
-        <li [class.ok]="rules().hasLower">1 letra minúscula (a-z)</li>
-        <li [class.ok]="rules().hasDigit">1 dígito (0-9)</li>
-        <li [class.ok]="rules().hasSpecial">1 carácter especial (!&#64;#$%...)</li>
-      </ul>
+      <div class="pisi-chips">
+        <span class="chip" [class.ok]="rules().minLength">10+ car.</span>
+        <span class="chip" [class.ok]="rules().hasUpper">A-Z</span>
+        <span class="chip" [class.ok]="rules().hasLower">a-z</span>
+        <span class="chip" [class.ok]="rules().hasDigit">0-9</span>
+        <span class="chip" [class.ok]="rules().hasSpecial">Símbolo</span>
+      </div>
     </div>
   `,
   styles: [
     `
       .pisi-box {
-        margin-top: 0.45rem;
-        padding: 0.65rem 0.8rem;
+        margin-top: 0.2rem;
+        padding: 0.4rem 0.6rem;
         background: var(--sidh-surface-muted);
         border: 1px solid var(--sidh-border);
         border-radius: var(--radius-sm);
       }
       .pisi-bar {
-        height: 5px;
+        height: 4px;
         background: #e5e7eb;
         border-radius: 99px;
         overflow: hidden;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.35rem;
       }
       .pisi-fill {
         height: 100%;
@@ -41,24 +41,23 @@ import { evaluatePisiPassword } from '../../../core/validators/sidh.validators';
         &.medium { background: var(--sidh-warning); }
         &.strong { background: var(--sidh-success); }
       }
-      .pisi-rules {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 0.25rem 0.6rem;
-        font-size: 0.76rem;
+      .pisi-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+      }
+      .chip {
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 0.1rem 0.42rem;
+        border-radius: 99px;
+        background: #eceef2;
         color: var(--sidh-text-muted);
+        transition: background-color 0.15s ease, color 0.15s ease;
 
-        li::before {
-          content: '○ ';
-          font-weight: 700;
-        }
-        li.ok {
+        &.ok {
+          background: var(--sidh-success-bg);
           color: var(--sidh-success);
-          font-weight: 500;
-          &::before { content: '✓ '; }
         }
       }
     `,

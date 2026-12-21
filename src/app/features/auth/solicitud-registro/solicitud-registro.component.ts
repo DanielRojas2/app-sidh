@@ -15,11 +15,12 @@ import {
 } from '../../../core/validators/sidh.validators';
 import { SolicitudRegistroResponse } from '../../../core/models/sidh.models';
 import { PasswordStrengthComponent } from '../../../shared/components/password-strength/password-strength.component';
+import { MapPickerModalComponent } from '../../../shared/components/map-picker-modal/map-picker-modal.component';
 
 @Component({
   selector: 'app-solicitud-registro',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, PasswordStrengthComponent],
+  imports: [ReactiveFormsModule, RouterLink, PasswordStrengthComponent, MapPickerModalComponent],
   templateUrl: './solicitud-registro.component.html',
   styleUrl: './solicitud-registro.component.scss',
 })
@@ -29,10 +30,10 @@ export class SolicitudRegistroComponent implements OnInit {
   private readonly solicitudes = inject(SolicitudesService);
   private readonly toast = inject(ToastService);
 
-  readonly step = signal<1 | 2 | 3>(1);
-  readonly loadingCatalogos = signal(true);
+  readonly step = signal<1 | 2 | 3 | 4>(1);
   readonly submitting = signal(false);
-  readonly locating = signal(false);
+  readonly mapOpen = signal(false);
+  readonly showPassword = signal(false);
   readonly submittedResult = signal<SolicitudRegistroResponse | null>(null);
   readonly selectedTipoId = signal<number | null>(null);
   readonly passwordPreview = signal('');
@@ -46,6 +47,7 @@ export class SolicitudRegistroComponent implements OnInit {
     return filterCategoriasByTipo(this.catalogos.categorias(), tipo);
   });
 
+  // Paso 1: Establecimiento
   readonly establecimientoForm = this.fb.nonNullable.group({
     nombre: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(150)]],
     id_tipoestablecimiento: [null as number | null, [Validators.required]],
@@ -55,13 +57,18 @@ export class SolicitudRegistroComponent implements OnInit {
     coordenadas: [''],
   });
 
-  readonly gerenteForm = this.fb.nonNullable.group(
+  // Paso 2: Datos Personales del Gerente / Propietario
+  readonly datosPersonalesForm = this.fb.nonNullable.group({
+    nombres: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+    ap_paterno: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+    ap_materno: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+    ci: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(20)]],
+    celular: ['', [Validators.required, celularBoValidator()]],
+  });
+
+  // Paso 3: Cuenta de Acceso (Correo + Contraseña)
+  readonly cuentaForm = this.fb.nonNullable.group(
     {
-      nombres: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
-      ap_paterno: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
-      ap_materno: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
-      ci: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(20)]],
-      celular: ['', [Validators.required, celularBoValidator()]],
       correo: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, pisiPasswordValidator()]],
       confirmPassword: ['', [Validators.required]],
@@ -71,24 +78,16 @@ export class SolicitudRegistroComponent implements OnInit {
 
   ngOnInit(): void {
     this.catalogos.loadTiposEstablecimiento().subscribe({
-      next: () => this.checkCatalogosLoaded(),
-      error: (err) => {
-        this.loadingCatalogos.set(false);
-        this.toast.fromHttpError(err, 'No se pudieron cargar los tipos de establecimiento');
-      },
+      error: (err) =>
+        this.toast.fromHttpError(err, 'No se pudieron cargar los tipos de establecimiento'),
     });
     this.catalogos.loadCategorias().subscribe({
-      next: () => this.checkCatalogosLoaded(),
-      error: (err) => {
-        this.loadingCatalogos.set(false);
-        this.toast.fromHttpError(err, 'No se pudieron cargar las categorías');
-      },
+      error: (err) => this.toast.fromHttpError(err, 'No se pudieron cargar las categorías'),
     });
 
     this.establecimientoForm.controls.id_tipoestablecimiento.valueChanges.subscribe((val) => {
       const id = val ? Number(val) : null;
       this.selectedTipoId.set(id);
-      // Limpiar categoría si ya no corresponde al nuevo tipo
       const currentCatId = this.establecimientoForm.controls.id_categoria.value;
       if (currentCatId) {
         const valid = this.categoriasFiltradas().some((c) => c.id === Number(currentCatId));
@@ -98,42 +97,15 @@ export class SolicitudRegistroComponent implements OnInit {
       }
     });
 
-    this.gerenteForm.controls.password.valueChanges.subscribe((pwd) => {
+    this.cuentaForm.controls.password.valueChanges.subscribe((pwd) => {
       this.passwordPreview.set(pwd ?? '');
     });
   }
 
-  private checkCatalogosLoaded(): void {
-    if (
-      this.catalogos.tiposEstablecimiento().length > 0 &&
-      this.catalogos.categorias().length > 0
-    ) {
-      this.loadingCatalogos.set(false);
-    }
-  }
-
-  captureGps(): void {
-    if (!navigator.geolocation) {
-      this.toast.warning('Geolocalización no disponible', 'Su navegador no soporta GPS.');
-      return;
-    }
-    this.locating.set(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
-        this.establecimientoForm.controls.coordenadas.setValue(coords);
-        this.locating.set(false);
-        this.toast.success('Ubicación capturada', coords);
-      },
-      () => {
-        this.locating.set(false);
-        this.toast.warning(
-          'No se pudo obtener la ubicación',
-          'Puede ingresar las coordenadas manualmente o dejar el campo vacío.'
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+  onMapCoordsSelected(coords: string): void {
+    this.establecimientoForm.controls.coordenadas.setValue(coords);
+    this.mapOpen.set(false);
+    this.toast.success('Ubicación seleccionada', coords);
   }
 
   nextStep(): void {
@@ -145,18 +117,27 @@ export class SolicitudRegistroComponent implements OnInit {
       }
       this.step.set(2);
     } else if (this.step() === 2) {
-      if (this.gerenteForm.invalid) {
-        this.gerenteForm.markAllAsTouched();
-        this.toast.warning('Datos incompletos', 'Revise los datos del gerente y los requisitos de contraseña.');
+      if (this.datosPersonalesForm.invalid) {
+        this.datosPersonalesForm.markAllAsTouched();
+        this.toast.warning('Datos incompletos', 'Complete los datos personales del gerente o propietario.');
         return;
       }
       this.step.set(3);
+    } else if (this.step() === 3) {
+      if (this.cuentaForm.invalid) {
+        this.cuentaForm.markAllAsTouched();
+        this.toast.warning('Datos de acceso incompletos', 'Verifique su correo y los requisitos de contraseña.');
+        return;
+      }
+      this.step.set(4);
     }
   }
 
   prevStep(): void {
-    if (this.step() === 3) this.step.set(2);
-    else if (this.step() === 2) this.step.set(1);
+    const current = this.step();
+    if (current > 1) {
+      this.step.set((current - 1) as 1 | 2 | 3 | 4);
+    }
   }
 
   getSelectedTipoNombre(): string {
@@ -172,25 +153,30 @@ export class SolicitudRegistroComponent implements OnInit {
   }
 
   submit(): void {
-    if (this.establecimientoForm.invalid || this.gerenteForm.invalid) {
+    if (
+      this.establecimientoForm.invalid ||
+      this.datosPersonalesForm.invalid ||
+      this.cuentaForm.invalid
+    ) {
       this.toast.warning('Formulario incompleto', 'Verifique todos los pasos antes de enviar.');
       return;
     }
 
     const est = this.establecimientoForm.getRawValue();
-    const ger = this.gerenteForm.getRawValue();
+    const per = this.datosPersonalesForm.getRawValue();
+    const cta = this.cuentaForm.getRawValue();
 
     this.submitting.set(true);
     this.solicitudes
       .registrarSolicitud({
         gerente: {
-          nombres: ger.nombres,
-          ap_paterno: ger.ap_paterno,
-          ap_materno: ger.ap_materno,
-          ci: ger.ci,
-          celular: ger.celular,
-          correo: ger.correo,
-          password: ger.password,
+          nombres: per.nombres,
+          ap_paterno: per.ap_paterno,
+          ap_materno: per.ap_materno,
+          ci: per.ci,
+          celular: per.celular,
+          correo: cta.correo,
+          password: cta.password,
         },
         establecimiento: {
           nombre: est.nombre,

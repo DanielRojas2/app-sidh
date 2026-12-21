@@ -1,12 +1,12 @@
 <div class="reg-page">
-  <!-- Barra superior institucional (basada en esquema SIDH ORURO) -->
+  <!-- Barra superior institucional compacta -->
   <header class="reg-topbar">
     <div class="reg-topbar-inner">
       <div class="reg-brand">
-        <img src="images/logos/culturas-circular-240.png" alt="SIDH Oruro" width="34" height="34" />
+        <img src="images/logos/culturas-circular-240.png" alt="SIDH Oruro" width="28" height="28" />
         <span class="font-display">SIDH ORURO</span>
       </div>
-      <a routerLink="/login" class="back-link">← Volver al Login</a>
+      <a routerLink="/login" class="back-link">← ATRÁS</a>
     </div>
   </header>
 
@@ -14,19 +14,17 @@
     @if (submittedResult(); as result) {
       <section class="card success-card">
         <div class="success-icon" aria-hidden="true">✓</div>
-        <h1>Solicitud Enviada Correctamente</h1>
-        <p class="text-secondary">{{ result.mensaje }}</p>
+        <h1>Solicitud Enviada</h1>
+        <p class="text-secondary" style="font-size: 0.86rem;">{{ result.mensaje }}</p>
 
         <div class="summary-box">
-          <div><span>Establecimiento</span><strong>{{ result.establecimiento.nombre }}</strong></div>
-          <div><span>Estado</span><strong class="badge-pending">PENDIENTE DE APROBACIÓN</strong></div>
-          <div><span>Responsable</span><strong>{{ result.gerente.nombres }} {{ result.gerente.ap_paterno }}</strong></div>
-          <div><span>Correo de acceso</span><strong>{{ result.gerente.correo }}</strong></div>
+          <div class="summary-grid">
+            <div><span>Establecimiento</span><strong>{{ result.establecimiento.nombre }}</strong></div>
+            <div><span>Estado</span><strong class="badge-pending">PENDIENTE</strong></div>
+            <div><span>Responsable</span><strong>{{ result.gerente.nombres }} {{ result.gerente.ap_paterno }}</strong></div>
+            <div><span>Correo</span><strong>{{ result.gerente.correo }}</strong></div>
+          </div>
         </div>
-
-        <p class="form-hint" style="margin-top: 1rem;">
-          Una vez que el administrador de la Secretaría Departamental de Cultura y Turismo apruebe su solicitud, podrá ingresar con el correo y contraseña registrados.
-        </p>
 
         <a routerLink="/login" class="btn btn-primary btn-block mt-2">
           Ir a Iniciar Sesión
@@ -35,26 +33,44 @@
     } @else {
       <div class="reg-heading">
         <h1>Solicitud de Registro</h1>
-        <div class="heading-underline"></div>
-        <p>Alta de establecimiento de hospedaje y cuenta de Gerente / Propietario</p>
       </div>
 
-      <!-- Stepper 1 — 2 — 3 -->
-      <nav class="stepper" aria-label="Pasos de la solicitud">
-        <button type="button" class="step-item" [class.active]="step() === 1" [class.done]="step() > 1" (click)="step.set(1)">
-          <span class="step-circle">{{ step() > 1 ? '✓' : '1' }}</span>
-          <span class="step-label">Establecimiento</span>
-        </button>
-        <div class="step-line" [class.done]="step() > 1"></div>
-        <button type="button" class="step-item" [class.active]="step() === 2" [class.done]="step() > 2" [disabled]="establecimientoForm.invalid" (click)="step.set(2)">
-          <span class="step-circle">{{ step() > 2 ? '✓' : '2' }}</span>
-          <span class="step-label">Gerente / Propietario</span>
-        </button>
-        <div class="step-line" [class.done]="step() > 2"></div>
-        <button type="button" class="step-item" [class.active]="step() === 3" [disabled]="establecimientoForm.invalid || gerenteForm.invalid" (click)="step.set(3)">
-          <span class="step-circle">3</span>
-          <span class="step-label">Confirmación</span>
-        </button>
+      <!-- Barra de progreso de 4 líneas -->
+      <nav class="progress-lines" aria-label="Progreso del registro">
+        <button
+          type="button"
+          class="progress-seg"
+          [class.active]="step() === 1"
+          [class.done]="step() > 1"
+          (click)="step.set(1)"
+          aria-label="Paso 1: Establecimiento"
+        ></button>
+        <button
+          type="button"
+          class="progress-seg"
+          [class.active]="step() === 2"
+          [class.done]="step() > 2"
+          [disabled]="establecimientoForm.invalid"
+          (click)="step.set(2)"
+          aria-label="Paso 2: Datos Personales"
+        ></button>
+        <button
+          type="button"
+          class="progress-seg"
+          [class.active]="step() === 3"
+          [class.done]="step() > 3"
+          [disabled]="establecimientoForm.invalid || datosPersonalesForm.invalid"
+          (click)="step.set(3)"
+          aria-label="Paso 3: Cuenta de Acceso"
+        ></button>
+        <button
+          type="button"
+          class="progress-seg"
+          [class.active]="step() === 4"
+          [disabled]="establecimientoForm.invalid || datosPersonalesForm.invalid || cuentaForm.invalid"
+          (click)="step.set(4)"
+          aria-label="Paso 4: Confirmación"
+        ></button>
       </nav>
 
       <section class="card wizard-card">
@@ -62,70 +78,57 @@
         @if (step() === 1) {
           <h2 class="step-title">Información General del Establecimiento</h2>
           <form [formGroup]="establecimientoForm" (ngSubmit)="nextStep()" novalidate>
-            <div class="form-group">
+            <div class="form-group compact-field">
               <label class="form-label" for="est-nombre">
                 Nombre del Establecimiento <span class="req">*</span>
               </label>
               <input
                 id="est-nombre"
                 type="text"
-                class="form-control"
+                class="form-control compact-ctrl"
                 formControlName="nombre"
                 placeholder="Ej. TORRE SUCRE HOTEL"
               />
               @if (establecimientoForm.controls.nombre.touched && establecimientoForm.controls.nombre.invalid) {
-                <span class="form-error">Ingrese el nombre oficial del establecimiento.</span>
+                <span class="form-error">Ingrese el nombre del establecimiento.</span>
               }
             </div>
 
-            <div class="grid-2">
-              <div class="form-group">
-                <label class="form-label" for="est-tipo">
-                  Tipo de Establecimiento <span class="req">*</span>
-                </label>
-                <select id="est-tipo" class="form-select" formControlName="id_tipoestablecimiento">
-                  <option [ngValue]="null">Seleccione un tipo...</option>
+            <div class="grid-2-always">
+              <div class="form-group compact-field">
+                <label class="form-label" for="est-tipo">Tipo <span class="req">*</span></label>
+                <select id="est-tipo" class="form-select compact-ctrl" formControlName="id_tipoestablecimiento">
+                  <option [ngValue]="null">Seleccione...</option>
                   @for (tipo of catalogos.tiposEstablecimiento(); track tipo.id) {
                     <option [ngValue]="tipo.id">{{ getTipoLabel(tipo) }}</option>
                   }
                 </select>
-                @if (establecimientoForm.controls.id_tipoestablecimiento.touched && establecimientoForm.controls.id_tipoestablecimiento.invalid) {
-                  <span class="form-error">Seleccione el tipo de establecimiento.</span>
-                }
               </div>
 
-              <div class="form-group">
-                <label class="form-label" for="est-cat">
-                  Categoría <span class="req">*</span>
-                </label>
+              <div class="form-group compact-field">
+                <label class="form-label" for="est-cat">Categoría <span class="req">*</span></label>
                 <select
                   id="est-cat"
-                  class="form-select"
+                  class="form-select compact-ctrl"
                   formControlName="id_categoria"
                   [disabled]="!selectedTipoId()"
                 >
                   <option [ngValue]="null">
-                    {{ selectedTipoId() ? 'Seleccione categoría...' : 'Primero elija el tipo' }}
+                    {{ selectedTipoId() ? 'Seleccione...' : 'Elija el tipo' }}
                   </option>
                   @for (cat of categoriasFiltradas(); track cat.id) {
                     <option [ngValue]="cat.id">{{ getCatLabel(cat) }}</option>
                   }
                 </select>
-                <span class="form-hint">Alojamiento usa A/B; Hoteles, Hostales y Residenciales usan estrellas.</span>
-                @if (establecimientoForm.controls.id_categoria.touched && establecimientoForm.controls.id_categoria.invalid) {
-                  <span class="form-error">Seleccione una categoría válida.</span>
-                }
               </div>
             </div>
 
-            <div class="form-group">
-              <label class="form-label" for="est-dir">
-                Dirección <span class="req">*</span>
-              </label>
+            <div class="form-group compact-field">
+              <label class="form-label" for="est-dir">Dirección <span class="req">*</span></label>
               <input
                 id="est-dir"
                 type="text"
-                class="form-control"
+                class="form-control compact-ctrl"
                 formControlName="direccion"
                 placeholder="Ej. Calle Sucre N° 517 esq. 6 de Octubre"
               />
@@ -134,165 +137,193 @@
               }
             </div>
 
-            <div class="grid-2">
-              <div class="form-group">
-                <label class="form-label" for="est-contacto">
-                  Teléfono / Contacto <span class="req">*</span>
-                </label>
-                <input
-                  id="est-contacto"
-                  type="tel"
-                  class="form-control"
-                  formControlName="contacto"
-                  placeholder="Ej. 25276320"
-                />
-                @if (establecimientoForm.controls.contacto.touched && establecimientoForm.controls.contacto.invalid) {
-                  <span class="form-error">Ingrese un número de contacto válido.</span>
-                }
-              </div>
+            <div class="form-group compact-field">
+              <label class="form-label" for="est-contacto">Teléfono / Contacto <span class="req">*</span></label>
+              <input
+                id="est-contacto"
+                type="tel"
+                class="form-control compact-ctrl"
+                formControlName="contacto"
+                placeholder="Ej. 25276320"
+              />
+            </div>
 
-              <div class="form-group">
-                <label class="form-label" for="est-coords">Coordenadas GPS (opcional)</label>
-                <div class="coords-row">
-                  <input
-                    id="est-coords"
-                    type="text"
-                    class="form-control"
-                    formControlName="coordenadas"
-                    placeholder="-17.9698,-67.1145"
-                  />
-                  <button
-                    type="button"
-                    class="btn btn-soft btn-sm"
-                    (click)="captureGps()"
-                    [disabled]="locating()"
-                    title="Usar ubicación actual"
-                  >
-                    {{ locating() ? '...' : 'GPS' }}
-                  </button>
-                </div>
+            <div class="form-group compact-field">
+              <label class="form-label" for="est-coords">Ubicación</label>
+              <div class="coords-row">
+                <input
+                  id="est-coords"
+                  type="text"
+                  class="form-control compact-ctrl"
+                  formControlName="coordenadas"
+                  placeholder="Seleccione su ubicación en el mapa"
+                />
+                <button
+                  type="button"
+                  class="btn btn-soft map-icon-btn"
+                  (click)="mapOpen.set(true)"
+                  title="Ubicar en el mapa de Oruro"
+                  aria-label="Abrir mapa de Oruro para seleccionar ubicación"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                </button>
               </div>
             </div>
 
             <div class="wizard-actions">
               <a routerLink="/login" class="btn btn-secondary">Cancelar</a>
-              <button type="submit" class="btn btn-primary">Siguiente: Datos del Gerente →</button>
+              <button type="submit" class="btn btn-primary">Siguiente</button>
             </div>
           </form>
         }
 
-        <!-- PASO 2: GERENTE / PROPIETARIO -->
+        <!-- PASO 2: DATOS PERSONALES DEL GERENTE / PROPIETARIO -->
         @if (step() === 2) {
           <h2 class="step-title">Datos del Gerente o Propietario</h2>
-          <form [formGroup]="gerenteForm" (ngSubmit)="nextStep()" novalidate>
-            <div class="grid-3">
-              <div class="form-group">
-                <label class="form-label" for="ger-nombres">Nombres <span class="req">*</span></label>
-                <input id="ger-nombres" type="text" class="form-control" formControlName="nombres" />
+          <form [formGroup]="datosPersonalesForm" (ngSubmit)="nextStep()" novalidate>
+            <div class="form-group compact-field">
+              <label class="form-label" for="ger-nombres">Nombres <span class="req">*</span></label>
+              <input id="ger-nombres" type="text" class="form-control compact-ctrl" formControlName="nombres" placeholder="Ej. Luis" />
+            </div>
+
+            <div class="grid-2-always">
+              <div class="form-group compact-field">
+                <label class="form-label" for="ger-paterno">Ap. Paterno <span class="req">*</span></label>
+                <input id="ger-paterno" type="text" class="form-control compact-ctrl" formControlName="ap_paterno" placeholder="Ej. Morales" />
               </div>
-              <div class="form-group">
-                <label class="form-label" for="ger-paterno">Apellido Paterno <span class="req">*</span></label>
-                <input id="ger-paterno" type="text" class="form-control" formControlName="ap_paterno" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="ger-materno">Apellido Materno <span class="req">*</span></label>
-                <input id="ger-materno" type="text" class="form-control" formControlName="ap_materno" />
+              <div class="form-group compact-field">
+                <label class="form-label" for="ger-materno">Ap. Materno <span class="req">*</span></label>
+                <input id="ger-materno" type="text" class="form-control compact-ctrl" formControlName="ap_materno" placeholder="Ej. Velez" />
               </div>
             </div>
 
-            <div class="grid-2">
-              <div class="form-group">
-                <label class="form-label" for="ger-ci">Cédula de Identidad (CI) <span class="req">*</span></label>
-                <input id="ger-ci" type="text" class="form-control" formControlName="ci" placeholder="Ej. 3456789" />
+            <div class="grid-2-always">
+              <div class="form-group compact-field">
+                <label class="form-label" for="ger-ci">Cédula de Identidad <span class="req">*</span></label>
+                <input id="ger-ci" type="text" class="form-control compact-ctrl" formControlName="ci" placeholder="Ej. 3456789" />
               </div>
-              <div class="form-group">
-                <label class="form-label" for="ger-cel">Celular (8 dígitos) <span class="req">*</span></label>
-                <input id="ger-cel" type="tel" class="form-control" formControlName="celular" placeholder="75423974" maxlength="8" />
-                @if (gerenteForm.controls.celular.touched && gerenteForm.controls.celular.errors?.['celularBo']) {
-                  <span class="form-error">Debe contener exactamente 8 dígitos numéricos.</span>
+              <div class="form-group compact-field">
+                <label class="form-label" for="ger-cel">Celular <span class="req">*</span></label>
+                <input id="ger-cel" type="tel" class="form-control compact-ctrl" formControlName="celular" placeholder="75423974" maxlength="8" />
+                @if (datosPersonalesForm.controls.celular.touched && datosPersonalesForm.controls.celular.errors?.['celularBo']) {
+                  <span class="form-error">Debe tener 8 dígitos.</span>
                 }
               </div>
             </div>
 
-            <div class="form-group">
-              <label class="form-label" for="ger-correo">Correo Electrónico de Acceso <span class="req">*</span></label>
-              <input id="ger-correo" type="email" class="form-control" formControlName="correo" placeholder="gerente@hotel.bo" />
-              @if (gerenteForm.controls.correo.touched && gerenteForm.controls.correo.invalid) {
+            <div class="wizard-actions">
+              <button type="button" class="btn btn-secondary" (click)="prevStep()">Anterior</button>
+              <button type="submit" class="btn btn-primary">Siguiente</button>
+            </div>
+          </form>
+        }
+
+        <!-- PASO 3: CUENTA DE ACCESO (CORREO Y CONTRASEÑA) -->
+        @if (step() === 3) {
+          <h2 class="step-title">Cuenta de Acceso</h2>
+          <form [formGroup]="cuentaForm" (ngSubmit)="nextStep()" novalidate>
+            <div class="form-group compact-field">
+              <label class="form-label" for="ger-correo">Correo Electrónico <span class="req">*</span></label>
+              <input
+                id="ger-correo"
+                type="email"
+                class="form-control compact-ctrl"
+                formControlName="correo"
+                autocomplete="email"
+                placeholder="gerente@hotel.bo"
+              />
+              @if (cuentaForm.controls.correo.touched && cuentaForm.controls.correo.invalid) {
                 <span class="form-error">Ingrese un correo electrónico válido.</span>
               }
             </div>
 
-            <div class="grid-2">
-              <div class="form-group">
-                <label class="form-label" for="ger-pwd">Contraseña <span class="req">*</span></label>
-                <input id="ger-pwd" type="password" class="form-control" formControlName="password" autocomplete="new-password" />
+            <div class="form-group compact-field">
+              <label class="form-label" for="ger-pwd">Contraseña <span class="req">*</span></label>
+              <div class="pwd-wrap">
+                <input
+                  id="ger-pwd"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="form-control compact-ctrl"
+                  formControlName="password"
+                  autocomplete="new-password"
+                  placeholder="Mínimo 10 caracteres"
+                />
+                <button type="button" class="pwd-toggle" (click)="showPassword.set(!showPassword())">
+                  {{ showPassword() ? 'Ocultar' : 'Mostrar' }}
+                </button>
               </div>
-              <div class="form-group">
-                <label class="form-label" for="ger-pwd2">Confirmar Contraseña <span class="req">*</span></label>
-                <input id="ger-pwd2" type="password" class="form-control" formControlName="confirmPassword" autocomplete="new-password" />
-                @if (gerenteForm.controls.confirmPassword.touched && gerenteForm.errors?.['fieldsMismatch']) {
-                  <span class="form-error">Las contraseñas no coinciden.</span>
-                }
-              </div>
+            </div>
+
+            <div class="form-group compact-field">
+              <label class="form-label" for="ger-pwd2">Confirmar Contraseña <span class="req">*</span></label>
+              <input
+                id="ger-pwd2"
+                [type]="showPassword() ? 'text' : 'password'"
+                class="form-control compact-ctrl"
+                formControlName="confirmPassword"
+                autocomplete="new-password"
+                placeholder="Repita su contraseña"
+              />
+              @if (cuentaForm.controls.confirmPassword.touched && cuentaForm.errors?.['fieldsMismatch']) {
+                <span class="form-error">Las contraseñas no coinciden.</span>
+              }
             </div>
 
             <app-password-strength [password]="passwordPreview()" />
 
-            <div class="wizard-actions mt-2">
-              <button type="button" class="btn btn-secondary" (click)="prevStep()">← Anterior</button>
-              <button type="submit" class="btn btn-primary">Siguiente: Revisar →</button>
+            <div class="wizard-actions">
+              <button type="button" class="btn btn-secondary" (click)="prevStep()">Anterior</button>
+              <button type="submit" class="btn btn-primary">Siguiente</button>
             </div>
           </form>
         }
 
-        <!-- PASO 3: CONFIRMACIÓN -->
-        @if (step() === 3) {
-          <h2 class="step-title">Revisión y Envío de Solicitud</h2>
-          <p class="text-secondary" style="font-size: 0.9rem; margin-top: 0;">
-            Verifique que toda la información sea correcta antes de enviar su solicitud al Gobierno Autónomo Departamental de Oruro.
-          </p>
+        <!-- PASO 4: CONFIRMACIÓN COMPACTA -->
+        @if (step() === 4) {
+          <h2 class="step-title">Confirmar Solicitud</h2>
 
-          <div class="review-grid">
+          <div class="review-stack">
             <div class="summary-box">
               <h3>Establecimiento</h3>
-              <div><span>Nombre</span><strong>{{ establecimientoForm.controls.nombre.value }}</strong></div>
-              <div><span>Tipo</span><strong>{{ getSelectedTipoNombre() }}</strong></div>
-              <div><span>Categoría</span><strong>{{ getSelectedCategoriaNombre() }}</strong></div>
-              <div><span>Dirección</span><strong>{{ establecimientoForm.controls.direccion.value }}</strong></div>
-              <div><span>Contacto</span><strong>{{ establecimientoForm.controls.contacto.value }}</strong></div>
-              @if (establecimientoForm.controls.coordenadas.value) {
-                <div><span>Coordenadas</span><strong>{{ establecimientoForm.controls.coordenadas.value }}</strong></div>
-              }
+              <div class="summary-grid">
+                <div><span>Nombre</span><strong>{{ establecimientoForm.controls.nombre.value }}</strong></div>
+                <div><span>Tipo y Categoría</span><strong>{{ getSelectedTipoNombre() }} · {{ getSelectedCategoriaNombre() }}</strong></div>
+                <div class="span-2"><span>Dirección</span><strong>{{ establecimientoForm.controls.direccion.value }}</strong></div>
+                <div class="span-2"><span>Contacto</span><strong>{{ establecimientoForm.controls.contacto.value }}</strong></div>
+                @if (establecimientoForm.controls.coordenadas.value) {
+                  <div class="span-2"><span>Ubicación</span><strong class="mono-val">{{ establecimientoForm.controls.coordenadas.value }}</strong></div>
+                }
+              </div>
             </div>
 
             <div class="summary-box">
               <h3>Gerente / Propietario</h3>
-              <div>
-                <span>Nombre completo</span>
-                <strong>
-                  {{ gerenteForm.controls.nombres.value }}
-                  {{ gerenteForm.controls.ap_paterno.value }}
-                  {{ gerenteForm.controls.ap_materno.value }}
-                </strong>
+              <div class="summary-grid">
+                <div class="span-2">
+                  <span>Nombre completo</span>
+                  <strong>
+                    {{ datosPersonalesForm.controls.nombres.value }}
+                    {{ datosPersonalesForm.controls.ap_paterno.value }}
+                    {{ datosPersonalesForm.controls.ap_materno.value }}
+                  </strong>
+                </div>
+                <div class="span-2"><span>CI / Celular</span><strong>{{ datosPersonalesForm.controls.ci.value }} · {{ datosPersonalesForm.controls.celular.value }}</strong></div>
+                <div class="span-2"><span>Correo</span><strong class="break-val">{{ cuentaForm.controls.correo.value }}</strong></div>
               </div>
-              <div><span>CI</span><strong>{{ gerenteForm.controls.ci.value }}</strong></div>
-              <div><span>Celular</span><strong>{{ gerenteForm.controls.celular.value }}</strong></div>
-              <div><span>Correo</span><strong>{{ gerenteForm.controls.correo.value }}</strong></div>
             </div>
           </div>
 
-          <div class="alert alert-info mt-2">
-            <span>Su cuenta y establecimiento quedarán en estado <strong>PENDIENTE</strong> hasta que un administrador verifique los datos y habilite su acceso.</span>
-          </div>
-
-          <div class="wizard-actions mt-2">
-            <button type="button" class="btn btn-secondary" (click)="prevStep()" [disabled]="submitting()">← Editar datos</button>
+          <div class="wizard-actions">
+            <button type="button" class="btn btn-secondary" (click)="prevStep()" [disabled]="submitting()">Anterior</button>
             <button type="button" class="btn btn-primary" (click)="submit()" [disabled]="submitting()">
               @if (submitting()) {
                 <span class="spinner" aria-hidden="true"></span>
-                <span>Enviando solicitud...</span>
+                <span>Enviando...</span>
               } @else {
-                <span>Confirmar y Enviar Solicitud</span>
+                <span>Enviar Solicitud</span>
               }
             </button>
           </div>
@@ -300,8 +331,18 @@
       </section>
 
       <footer class="reg-footer">
-        <img src="images/escudos/ESCUDO-LETRAS-NEGRAS.png" alt="Gobierno Autónomo Departamental de Oruro" width="76" />
+        <img src="images/escudos/ESCUDO-LETRAS-NEGRAS.png" alt="Gobierno Autónomo Departamental de Oruro" width="60" />
       </footer>
     }
   </main>
+
+  <!-- Modal flotante OpenStreetMap Oruro -->
+  @if (mapOpen()) {
+    <app-map-picker-modal
+      [initialCoords]="establecimientoForm.controls.coordenadas.value"
+      [initialAddress]="establecimientoForm.controls.direccion.value"
+      (coordsSelected)="onMapCoordsSelected($event)"
+      (closed)="mapOpen.set(false)"
+    />
+  }
 </div>

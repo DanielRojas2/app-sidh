@@ -53,8 +53,8 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
           <span>Aprobar o rechazar altas de gerentes y establecimientos.</span>
         </a>
         <a routerLink="/partes-diarias" class="quick-tile">
-          <strong>Auditoría de Partes Diarias</strong>
-          <span>Consultar reportes globales y verificar integridad SHA-256/HMAC.</span>
+          <strong>Partes Diarias</strong>
+          <span>Consultar y revisar los reportes diarios de hospedaje.</span>
         </a>
         <a routerLink="/admin/establecimientos" class="quick-tile">
           <strong>Padrón de Establecimientos</strong>
