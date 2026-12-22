@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, catchError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   BorradorEnviarRequest,
@@ -202,6 +202,20 @@ export class PartesDiariasService {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<ParteDiaria>(`${this.baseUrl}/${parteId}/respaldo`, formData);
+  }
+
+  obtenerRespaldoBlob(parteId: number, respaldoPath?: string | null): Observable<Blob> {
+    return this.http
+      .get(`${this.baseUrl}/${parteId}/respaldo`, { responseType: 'blob' })
+      .pipe(
+        catchError((err) => {
+          if (respaldoPath) {
+            const clean = respaldoPath.replace(/^\/+/, '');
+            return this.http.get(`/uploads/${clean}`, { responseType: 'blob' });
+          }
+          throw err;
+        })
+      );
   }
 
   verificarRespaldo(parteId: number): Observable<VerificacionRespaldo> {

@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
+import { PwaInstallService } from '../../../core/services/pwa-install.service';
 import { Rol } from '../../../core/models/sidh.models';
 
 export interface NavItem {
@@ -46,6 +47,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
 })
 export class AppShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
+  readonly pwa = inject(PwaInstallService);
 
   readonly drawerOpen = signal(false);
   readonly isOffline = signal(typeof navigator !== 'undefined' ? !navigator.onLine : false);

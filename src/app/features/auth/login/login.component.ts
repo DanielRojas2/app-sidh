@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../../core/services/auth.service';
+import { PwaInstallService } from '../../../core/services/pwa-install.service';
 import { ToastService } from '../../../core/services/toast.service';
 
 @Component({
@@ -17,6 +18,7 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  readonly pwa = inject(PwaInstallService);
 
   readonly loading = signal(false);
   readonly showPassword = signal(false);

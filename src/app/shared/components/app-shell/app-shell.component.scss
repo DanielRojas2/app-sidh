@@ -214,6 +214,34 @@
   gap: 0.45rem;
 }
 
+.install-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  height: 34px;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--sidh-primary-border);
+  background: var(--sidh-primary-soft);
+  color: var(--sidh-primary);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+
+  &:hover {
+    background: #fae4e8;
+  }
+
+  .install-label {
+    display: none;
+    @media (min-width: 520px) {
+      display: inline;
+    }
+  }
+}
+
 .profile-btn {
   display: inline-flex;
   align-items: center;

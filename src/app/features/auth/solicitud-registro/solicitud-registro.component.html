@@ -87,7 +87,7 @@
                 type="text"
                 class="form-control compact-ctrl"
                 formControlName="nombre"
-                placeholder="Ej. TORRE SUCRE HOTEL"
+                placeholder="Ingrese el nombre del establecimiento"
               />
               @if (establecimientoForm.controls.nombre.touched && establecimientoForm.controls.nombre.invalid) {
                 <span class="form-error">Ingrese el nombre del establecimiento.</span>
@@ -130,7 +130,7 @@
                 type="text"
                 class="form-control compact-ctrl"
                 formControlName="direccion"
-                placeholder="Ej. Calle Sucre N° 517 esq. 6 de Octubre"
+                placeholder="Ingrese la dirección completa"
               />
               @if (establecimientoForm.controls.direccion.touched && establecimientoForm.controls.direccion.invalid) {
                 <span class="form-error">Ingrese la dirección del establecimiento.</span>
@@ -144,7 +144,7 @@
                 type="tel"
                 class="form-control compact-ctrl"
                 formControlName="contacto"
-                placeholder="Ej. 25276320"
+                placeholder="Número de teléfono o celular"
               />
             </div>
 
@@ -186,28 +186,28 @@
           <form [formGroup]="datosPersonalesForm" (ngSubmit)="nextStep()" novalidate>
             <div class="form-group compact-field">
               <label class="form-label" for="ger-nombres">Nombres <span class="req">*</span></label>
-              <input id="ger-nombres" type="text" class="form-control compact-ctrl" formControlName="nombres" placeholder="Ej. Luis" />
+              <input id="ger-nombres" type="text" class="form-control compact-ctrl" formControlName="nombres" placeholder="Ingrese sus nombres" />
             </div>
 
             <div class="grid-2-always">
               <div class="form-group compact-field">
                 <label class="form-label" for="ger-paterno">Ap. Paterno <span class="req">*</span></label>
-                <input id="ger-paterno" type="text" class="form-control compact-ctrl" formControlName="ap_paterno" placeholder="Ej. Morales" />
+                <input id="ger-paterno" type="text" class="form-control compact-ctrl" formControlName="ap_paterno" placeholder="Apellido paterno" />
               </div>
               <div class="form-group compact-field">
                 <label class="form-label" for="ger-materno">Ap. Materno <span class="req">*</span></label>
-                <input id="ger-materno" type="text" class="form-control compact-ctrl" formControlName="ap_materno" placeholder="Ej. Velez" />
+                <input id="ger-materno" type="text" class="form-control compact-ctrl" formControlName="ap_materno" placeholder="Apellido materno" />
               </div>
             </div>
 
             <div class="grid-2-always">
               <div class="form-group compact-field">
                 <label class="form-label" for="ger-ci">Cédula de Identidad <span class="req">*</span></label>
-                <input id="ger-ci" type="text" class="form-control compact-ctrl" formControlName="ci" placeholder="Ej. 3456789" />
+                <input id="ger-ci" type="text" class="form-control compact-ctrl" formControlName="ci" placeholder="Número de CI" />
               </div>
               <div class="form-group compact-field">
                 <label class="form-label" for="ger-cel">Celular <span class="req">*</span></label>
-                <input id="ger-cel" type="tel" class="form-control compact-ctrl" formControlName="celular" placeholder="75423974" maxlength="8" />
+                <input id="ger-cel" type="tel" class="form-control compact-ctrl" formControlName="celular" placeholder="8 dígitos" maxlength="8" />
                 @if (datosPersonalesForm.controls.celular.touched && datosPersonalesForm.controls.celular.errors?.['celularBo']) {
                   <span class="form-error">Debe tener 8 dígitos.</span>
                 }
@@ -233,7 +233,7 @@
                 class="form-control compact-ctrl"
                 formControlName="correo"
                 autocomplete="email"
-                placeholder="gerente@hotel.bo"
+                placeholder="correo@ejemplo.com"
               />
               @if (cuentaForm.controls.correo.touched && cuentaForm.controls.correo.invalid) {
                 <span class="form-error">Ingrese un correo electrónico válido.</span>

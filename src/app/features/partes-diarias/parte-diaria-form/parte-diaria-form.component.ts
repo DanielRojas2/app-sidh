@@ -447,23 +447,46 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
     });
   }
 
-  private applyBorradorResponse(res: BorradorParteDiariaResponse): void {
-    this.borradorInfo.set(res);
-    const pd = res?.parte_diaria ?? null;
+  private applyBorradorResponse(
+    res: BorradorParteDiariaResponse | ParteDiaria | ParteDiariaDetalle | null | undefined
+  ): boolean {
+    if (!res) return false;
 
-    if (!pd) {
-      this.existingParte.set(null);
-      this.detalles.set([]);
-      this.headerForm.patchValue(
-        { sin_movimiento: false, observaciones: '' },
-        { emitEvent: false }
-      );
-      return;
+    // Caso 1: Respuesta completa BorradorParteDiariaResponse ({ parte_diaria, ... })
+    if ('parte_diaria' in res) {
+      this.borradorInfo.set(res);
+      const pd = res.parte_diaria ?? null;
+      if (!pd) {
+        this.existingParte.set(null);
+        this.detalles.set([]);
+        this.headerForm.patchValue(
+          { sin_movimiento: false, observaciones: '' },
+          { emitEvent: false }
+        );
+        return true;
+      }
+      this.applyParteDiariaState(pd);
+      return true;
     }
 
+    // Caso 2: El endpoint devolvió ParteDiaria directamente ({ id, detalles: [...] })
+    if ('detalles' in res && Array.isArray(res.detalles)) {
+      const prev = this.borradorInfo();
+      if (prev) {
+        this.borradorInfo.set({ ...prev, parte_diaria: res });
+      }
+      this.applyParteDiariaState(res);
+      return true;
+    }
+
+    // Caso 3: El endpoint devolvió solo un ParteDiariaDetalle (o respuesta parcial)
+    return false;
+  }
+
+  private applyParteDiariaState(pd: ParteDiaria): void {
     if (pd.estado === 'ENVIADA') {
       this.existingParte.set(pd);
-      this.detalles.set(pd.detalles ?? []);
+      this.detalles.set([...(pd.detalles ?? [])]);
       return;
     }
 
@@ -475,7 +498,7 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
       },
       { emitEvent: false }
     );
-    this.detalles.set(pd.detalles ?? []);
+    this.detalles.set([...(pd.detalles ?? [])]);
     this.lastSyncLabel.set(
       new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })
     );
@@ -685,7 +708,19 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
     req$.subscribe({
       next: (res) => {
         this.savingGuest.set(false);
-        this.applyBorradorResponse(res);
+        const applied = this.applyBorradorResponse(res);
+        if (!applied) {
+          // Si el backend devolvió solo el detalle creado, actualizar inmediatamente en pantalla y resincronizar
+          const createdId =
+            res && typeof res === 'object' && 'id' in res ? Number((res as { id: number }).id) : undefined;
+          const localItem: DetalleItem = { ...record, ...(createdId ? { id: createdId } : {}) };
+          if (idx === null) {
+            this.detalles.update((list) => [...list, localItem]);
+          } else {
+            this.detalles.update((list) => list.map((it, i) => (i === idx ? localItem : it)));
+          }
+          this.syncBorradorBackend();
+        }
         this.closeGuestModal();
         this.toast.success(
           idx === null ? 'Huésped guardado' : 'Registro actualizado',
@@ -710,7 +745,11 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
       this.partesSrv.eliminarMovimientoBorrador(Number(estId), item.id).subscribe({
         next: (res) => {
           this.savingGuest.set(false);
-          this.applyBorradorResponse(res);
+          const applied = this.applyBorradorResponse(res);
+          if (!applied) {
+            this.detalles.update((list) => list.filter((_, i) => i !== idx));
+            this.syncBorradorBackend();
+          }
           this.closeGuestModal();
           this.toast.info('Registro eliminado');
         },

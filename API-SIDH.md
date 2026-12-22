@@ -510,6 +510,9 @@ Adjunta el archivo de respaldo físico escaneado/fotografiado mediante **`multip
 
 **Response `200 OK`:** devuelve el objeto `ParteDiariaResponse` completo con `respaldo`, `respaldo_sha256`, `respaldo_hmac`, `respaldo_mime_type`, `respaldo_tamano_bytes` y `respaldo_metadatos`.
 
+#### `GET /api/v1/partes-diarias/{parte_id}/respaldo` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
+Devuelve el archivo binario original (imagen JPG/PNG/WEBP o PDF) con `Content-Type` real, `Content-Disposition: inline` y cabecera `X-Respaldo-SHA256` para previsualización directa en Angular (usando `HttpClient.get(url, { responseType: 'blob' })` + `URL.createObjectURL(blob)` con el interceptor JWT). Respeta aislamiento por establecimiento (anti-BOLA).
+
 #### `GET /api/v1/partes-diarias/{parte_id}/verificar-respaldo` *(`ADMIN`, `GERENTE_PROPIETARIO`)*
 Recalcula en tiempo real el `SHA-256`, la firma binaria y el sello `HMAC-SHA256` del archivo almacenado para auditar que no haya sido alterado ni a nivel de bytes ni de metadatos.
 ```json
