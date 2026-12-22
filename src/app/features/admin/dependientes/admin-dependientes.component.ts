@@ -17,22 +17,22 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
       </div>
     </div>
 
-    <section class="card">
+    <section class="data-panel">
       @if (loading()) {
-        <p class="text-secondary">Cargando dependientes...</p>
+        <div style="padding: 2rem; text-align: center; color: var(--sidh-text-muted); font-size: 0.88rem;">Cargando dependientes...</div>
       } @else if (items().length === 0) {
-        <p class="text-secondary" style="margin: 0;">No hay dependientes registrados.</p>
+        <div style="padding: 2rem; text-align: center; color: var(--sidh-text-muted); font-size: 0.88rem;">No hay dependientes registrados.</div>
       } @else {
         <div class="table-wrap">
           <table class="sidh-table">
             <thead>
               <tr>
-                <th>Nombre Completo</th>
+                <th>Dependiente</th>
                 <th>CI / Celular</th>
                 <th>Correo</th>
                 <th>Establecimiento</th>
                 <th>Estado</th>
-                <th>Acción</th>
+                <th style="text-align: right;">Acción</th>
               </tr>
             </thead>
             <tbody>
@@ -43,7 +43,7 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
                   <td>{{ dep.correo }}</td>
                   <td>#{{ dep.id_establecimiento }}</td>
                   <td><app-status-badge [status]="dep.estado ?? 'ACTIVO'" /></td>
-                  <td>
+                  <td style="text-align: right;">
                     <button
                       type="button"
                       class="btn btn-sm"

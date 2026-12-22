@@ -14,24 +14,24 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
   template: `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Panel de Administración — SIDH</h1>
-        <p class="page-subtitle">Control departamental de hospedaje · Jornada {{ hoy | fechaBo }}</p>
+        <h1 class="page-title">Panel Principal</h1>
+        <p class="page-subtitle">Resumen departamental · {{ hoy | fechaBo }}</p>
       </div>
-      <a routerLink="/admin/solicitudes" class="btn btn-primary">Revisar Solicitudes</a>
+      <a routerLink="/admin/solicitudes" class="btn btn-primary btn-sm">Revisar Solicitudes</a>
     </div>
 
-    <div class="grid-4 mb-3">
-      <div class="kpi-card">
+    <div class="grid-4 mb-2">
+      <div class="kpi-card accent-warn">
         <span class="kpi-label">Solicitudes Pendientes</span>
         <span class="kpi-value">{{ pendientes() }}</span>
-        <span class="kpi-meta">Por aprobar o rechazar</span>
+        <span class="kpi-meta">Esperando revisión</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card accent-ok">
         <span class="kpi-label">Establecimientos Activos</span>
         <span class="kpi-value">{{ aprobados() }}</span>
         <span class="kpi-meta">Habilitados en Oruro</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card accent-primary">
         <span class="kpi-label">Partes de Hoy</span>
         <span class="kpi-value">{{ partesHoy() }}</span>
         <span class="kpi-meta">{{ hoy | fechaBo }}</span>
@@ -39,47 +39,85 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
       <div class="kpi-card">
         <span class="kpi-label">Dependientes</span>
         <span class="kpi-value">{{ dependientes() }}</span>
-        <span class="kpi-meta">Recepcionistas registrados</span>
+        <span class="kpi-meta">Personal registrado</span>
       </div>
     </div>
 
-    <section class="card">
-      <div class="card-header">
-        <h2>Accesos Rápidos de Gestión</h2>
+    <section class="data-panel">
+      <div class="data-toolbar">
+        <strong style="font-size: 0.9rem;">Accesos Rápidos</strong>
       </div>
-      <div class="grid-3">
+      <div class="quick-grid">
         <a routerLink="/admin/solicitudes" class="quick-tile">
-          <strong>Bandeja de Solicitudes</strong>
+          <div class="tile-head">
+            <strong>Bandeja de Solicitudes</strong>
+            <span class="tile-arrow">→</span>
+          </div>
           <span>Aprobar o rechazar altas de gerentes y establecimientos.</span>
         </a>
         <a routerLink="/partes-diarias" class="quick-tile">
-          <strong>Partes Diarias</strong>
+          <div class="tile-head">
+            <strong>Partes Diarias</strong>
+            <span class="tile-arrow">→</span>
+          </div>
           <span>Consultar y revisar los reportes diarios de hospedaje.</span>
         </a>
         <a routerLink="/admin/establecimientos" class="quick-tile">
-          <strong>Padrón de Establecimientos</strong>
-          <span>Listado departamental de hoteles, hostales y alojamientos.</span>
+          <div class="tile-head">
+            <strong>Establecimientos</strong>
+            <span class="tile-arrow">→</span>
+          </div>
+          <span>Auditar información completa y actualizar registros.</span>
         </a>
       </div>
     </section>
   `,
   styles: [
     `
+      .kpi-card {
+        border-top: 3px solid var(--sidh-border);
+        &.accent-primary { border-top-color: var(--sidh-primary); }
+        &.accent-ok { border-top-color: var(--sidh-success); }
+        &.accent-warn { border-top-color: var(--sidh-warning); }
+      }
+      .quick-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        @media (min-width: 768px) {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
       .quick-tile {
         display: flex;
         flex-direction: column;
         gap: 0.3rem;
-        padding: 1.1rem;
-        border: 1px solid var(--sidh-border);
-        border-radius: var(--radius-md);
-        background: var(--sidh-surface-muted);
+        padding: 1.15rem 1.25rem;
+        border-bottom: 1px solid var(--sidh-border);
         text-decoration: none;
         color: var(--sidh-text);
-        transition: border-color var(--transition-fast), background var(--transition-fast);
+        transition: background var(--transition-fast);
 
-        strong { color: var(--sidh-primary); font-size: 0.95rem; }
-        span { font-size: 0.82rem; color: var(--sidh-text-secondary); }
-        &:hover { border-color: var(--sidh-primary); background: var(--sidh-primary-soft); }
+        @media (min-width: 768px) {
+          border-bottom: none;
+          border-right: 1px solid var(--sidh-border);
+          &:last-child { border-right: none; }
+        }
+
+        .tile-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          strong { color: var(--sidh-text); font-size: 0.92rem; }
+          .tile-arrow { color: var(--sidh-text-muted); transition: transform var(--transition-fast); }
+        }
+
+        span { font-size: 0.82rem; color: var(--sidh-text-muted); }
+
+        &:hover {
+          background: var(--sidh-surface-subtle);
+          .tile-head strong, .tile-arrow { color: var(--sidh-primary); }
+          .tile-arrow { transform: translateX(3px); }
+        }
       }
     `,
   ],

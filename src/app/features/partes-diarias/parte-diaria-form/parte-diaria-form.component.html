@@ -1,436 +1,598 @@
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Registrar Parte Diaria</h1>
-    <p class="page-subtitle">
-      Registre dinámicamente los movimientos del día y adjunte la fotografía o escaneo del respaldo físico.
-    </p>
+<div class="pd-wrapper">
+  <div class="page-header" style="margin-bottom: 0.75rem;">
+    <div>
+      <h1 class="page-title">Registrar Parte Diaria</h1>
+    </div>
+    <a routerLink="/partes-diarias" class="btn btn-secondary btn-sm">Historial</a>
   </div>
-  <a routerLink="/partes-diarias" class="btn btn-secondary btn-sm">Ver historial</a>
+
+  <!-- Recuperación si foto fue rechazada -->
+  @if (createdPartePendingRespaldo(); as pending) {
+    <section class="card" style="border-left: 4px solid var(--sidh-warning);">
+      <h2 style="margin-top: 0;">Falta adjuntar la foto o PDF</h2>
+      <p class="text-secondary" style="font-size: 0.88rem;">
+        Los huéspedes del <strong>{{ pending.fecha | fechaBo }}</strong> ya están guardados. Selecciona otra fotografía o PDF válido para finalizar.
+      </p>
+      <div class="respaldo-drop" (drop)="onFileDrop($event)" (dragover)="onDragOver($event)">
+        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" (change)="onFileSelected($event)" />
+        <p class="drop-title">Tomar foto o elegir archivo</p>
+        <p class="drop-sub">JPG, PNG, WEBP o PDF · máx. {{ maxRespaldoMb }} MB</p>
+      </div>
+      <div class="flex-wrap mt-2">
+        <button type="button" class="btn btn-primary" (click)="retryUploadRespaldo()" [disabled]="uploadingRespaldo() || !selectedFile()">
+          {{ uploadingRespaldo() ? 'Subiendo...' : 'Subir Respaldo' }}
+        </button>
+      </div>
+    </section>
+  } @else {
+    <!-- Barra de progreso de 3 líneas -->
+    <nav class="progress-lines" aria-label="Pasos del registro de Parte Diaria">
+      <button
+        type="button"
+        class="progress-seg"
+        [class.active]="step() === 1"
+        [class.done]="step() > 1"
+        (click)="step.set(1)"
+        aria-label="Paso 1: Fecha y establecimiento"
+      ></button>
+      <button
+        type="button"
+        class="progress-seg"
+        [class.active]="step() === 2"
+        [class.done]="step() > 2 || headerForm.controls.sin_movimiento.value"
+        [disabled]="headerForm.invalid || !!existingParte() || headerForm.controls.sin_movimiento.value"
+        (click)="step.set(2)"
+        aria-label="Paso 2: Huéspedes del día"
+      ></button>
+      <button
+        type="button"
+        class="progress-seg"
+        [class.active]="step() === 3"
+        [disabled]="headerForm.invalid || !!existingParte() || (!headerForm.controls.sin_movimiento.value && detalles().length === 0)"
+        (click)="step.set(3)"
+        aria-label="Paso 3: Respaldo físico y envío"
+      ></button>
+    </nav>
+
+    <!-- PASO 1: FECHA Y ESTABLECIMIENTO -->
+    @if (step() === 1) {
+      <section class="card wizard-card">
+        <div class="flex-between mb-1">
+          <h2 class="sec-title">1. Fecha y establecimiento</h2>
+          @if (lastSyncLabel()) {
+            <span class="saved-badge">✓ Sincronizado {{ lastSyncLabel() }}</span>
+          }
+        </div>
+
+        @if (enVentanaMatutina) {
+          <div class="window-hint mb-2">
+            Plazo matutino activo (hasta las 12:00): puedes enviar la Parte Diaria de <strong>ayer</strong> o empezar la de <strong>hoy</strong>.
+          </div>
+        }
+
+        <form [formGroup]="headerForm">
+          <!-- Establecimiento fijo (no editable) -->
+          <div class="form-group">
+            <label class="form-label">Establecimiento</label>
+            @if (establecimientos().length > 1) {
+              <select class="form-select" formControlName="id_establecimiento">
+                @for (est of establecimientos(); track est.id) {
+                  <option [ngValue]="est.id">{{ est.nombre }}</option>
+                }
+              </select>
+            } @else {
+              <div class="assigned-est-box" aria-readonly="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/></svg>
+                <strong>{{ currentEstablecimientoNombre() || 'Cargando establecimiento...' }}</strong>
+              </div>
+            }
+          </div>
+
+          <!-- Fecha restringida SOLO a Ayer o Hoy -->
+          <div class="form-group">
+            <label class="form-label">Fecha del Parte Diaria <span class="req">*</span></label>
+            <div class="quick-dates" role="group" aria-label="Seleccionar fecha entre ayer y hoy">
+              <button
+                type="button"
+                class="date-chip"
+                [class.active]="headerForm.controls.fecha.value === ayer"
+                (click)="setFechaPermitida(ayer)"
+              >
+                Ayer ({{ ayer | fechaBo }})
+              </button>
+              <button
+                type="button"
+                class="date-chip"
+                [class.active]="headerForm.controls.fecha.value === hoy"
+                (click)="setFechaPermitida(hoy)"
+              >
+                Hoy ({{ hoy | fechaBo }})
+              </button>
+            </div>
+          </div>
+
+          <label class="sm-toggle">
+            <input type="checkbox" formControlName="sin_movimiento" />
+            <div>
+              <strong>Sin movimiento de huéspedes (S/M)</strong>
+              <span>Actívalo si en esta fecha no hubo llegadas, salidas ni permanencias.</span>
+            </div>
+          </label>
+        </form>
+
+        @if (borradorInfo(); as bInfo) {
+          @if (!bInfo.en_plazo && !existingParte()) {
+            <div class="alert alert-danger mt-2" role="alert">
+              <span>El plazo límite para enviar esta Parte Diaria venció a las 12:00 PM.</span>
+            </div>
+          }
+        }
+
+        @if (existingParte(); as existing) {
+          <div class="alert alert-warning mt-2" role="alert">
+            <div style="flex: 1;">
+              <strong>Ya enviaste la Parte Diaria del {{ existing.fecha | fechaBo }}.</strong>
+              <div class="flex-wrap mt-1">
+                <a
+                  routerLink="/partes-diarias/resumen"
+                  [queryParams]="{ establecimiento_id: existing.id_establecimiento, fecha: existing.fecha }"
+                  class="btn btn-primary btn-sm"
+                >
+                  Ver Resumen
+                </a>
+                @if (!existing.respaldo) {
+                  <label class="btn btn-soft btn-sm" style="cursor: pointer;">
+                    Subir Foto/PDF
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      capture="environment"
+                      style="display: none;"
+                      (change)="onFileSelected($event); retryUploadRespaldo()"
+                    />
+                  </label>
+                }
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="step-actions">
+          <span></span>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="nextStep()"
+            [disabled]="headerForm.invalid || !!existingParte()"
+          >
+            Siguiente
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- PASO 2: REGISTRO DE HUÉSPEDES -->
+    @if (step() === 2) {
+      <section class="data-panel wizard-card">
+        <div class="panel-head">
+          <div class="flex-between" style="flex-wrap: wrap;">
+            <div>
+              <h2 class="sec-title">2. Huéspedes del día</h2>
+              <span class="text-muted" style="font-size: 0.78rem;">
+                {{ headerForm.controls.fecha.value | fechaBo }}
+                @if (currentEstablecimientoNombre(); as nom) { · {{ nom }} }
+              </span>
+            </div>
+            <div class="counter-pills">
+              <span class="pill pill-llego">Llegaron: {{ counters().llego }}</span>
+              <span class="pill pill-salio">Salieron: {{ counters().salio }}</span>
+              <span class="pill pill-perm">Permanecen: {{ counters().permanece }}</span>
+            </div>
+          </div>
+
+          <!-- 3 botones en UNA sola fila -->
+          <div class="three-actions mt-1">
+            <button type="button" class="btn btn-primary btn-sm" (click)="openAddGuest('LLEGO')">
+              Ingreso
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="openAddGuest('SALIO')">
+              Salida
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="openAddGuest('PERMANECE')">
+              Permanencia
+            </button>
+          </div>
+        </div>
+
+        @if (detalles().length === 0) {
+          <div class="empty-list">
+            Todavía no anotaste huéspedes. Toca <strong>Ingreso</strong>, <strong>Salida</strong> o <strong>Permanencia</strong> para registrar el primero.
+          </div>
+        } @else {
+          <div class="table-wrap">
+            <table class="sidh-table">
+              <thead>
+                <tr>
+                  <th>Habitación</th>
+                  <th>Huésped</th>
+                  <th>Tipo</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of detalles(); track $index; let i = $index) {
+                  <tr class="guest-row" (click)="openEditGuest(i)" title="Toca para ver o editar">
+                    <td class="col-room">{{ getHabitacionLabel(item.id_habitacionestablecimiento) }}</td>
+                    <td>
+                      <strong class="guest-name">{{ item.nombre_completo }}</strong>
+                      <span class="edit-hint">Toca para ver o editar</span>
+                    </td>
+                    <td><app-status-badge [status]="item.tipo_movimiento" /></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <div class="panel-obs" [formGroup]="headerForm">
+          <label class="form-label" for="pd-obs">Observaciones del día (opcional)</label>
+          <input id="pd-obs" type="text" class="form-control" formControlName="observaciones" placeholder="Alguna nota adicional si es necesario" />
+        </div>
+
+        <div class="step-actions" style="padding: 0.85rem 1.15rem; margin-top: 0;">
+          <button type="button" class="btn btn-secondary" (click)="prevStep()">Anterior</button>
+          <button type="button" class="btn btn-primary" (click)="nextStep()" [disabled]="detalles().length === 0">
+            Siguiente
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- PASO 3: RESPALDO FÍSICO + DECLARACIÓN DE VERACIDAD -->
+    @if (step() === 3) {
+      <section class="card wizard-card">
+        <div class="flex-between mb-1">
+          <h2 class="sec-title">3. Respaldo físico y envío</h2>
+          <span class="req-tag">Obligatorio</span>
+        </div>
+
+        <div class="mini-summary mb-2">
+          <div><span>Fecha</span><strong>{{ headerForm.controls.fecha.value | fechaBo }}</strong></div>
+          @if (currentEstablecimientoNombre(); as nom) {
+            <div><span>Establecimiento</span><strong>{{ nom }}</strong></div>
+          }
+          <div>
+            <span>Movimiento</span>
+            <strong>
+              @if (headerForm.controls.sin_movimiento.value) {
+                Sin movimiento (S/M)
+              } @else {
+                {{ detalles().length }} registro(s)
+              }
+            </strong>
+          </div>
+        </div>
+
+        @if (selectedFile(); as file) {
+          <div class="file-preview-box mb-2">
+            @if (filePreviewUrl(); as imgUrl) {
+              <img [src]="imgUrl" alt="Vista previa del respaldo" class="preview-thumb" />
+            } @else {
+              <div class="pdf-badge">PDF</div>
+            }
+            <div class="file-meta">
+              <strong>{{ file.name }}</strong>
+              <span>{{ formatSize(file.size) }}</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="clearFile()">Cambiar</button>
+          </div>
+        } @else {
+          <div class="respaldo-drop mb-2" (drop)="onFileDrop($event)" (dragover)="onDragOver($event)">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              capture="environment"
+              (change)="onFileSelected($event)"
+              aria-label="Tomar foto o elegir PDF del formulario físico"
+            />
+            <p class="drop-title">Toca aquí para tomar foto o subir PDF</p>
+            <p class="drop-sub">JPG, PNG, WEBP o PDF · Máximo {{ maxRespaldoMb }} MB</p>
+          </div>
+        }
+
+        <label class="veracidad-check mb-2">
+          <input
+            type="checkbox"
+            [ngModel]="declaracionVeracidad()"
+            (ngModelChange)="declaracionVeracidad.set($event)"
+          />
+          <span>
+            Declaro que la información registrada en esta Parte Diaria es <strong>verídica y real</strong>, y corresponde fielmente a mi formulario físico de respaldo.
+          </span>
+        </label>
+
+        @if (borradorInfo()?.parte_diaria?.respaldo && !selectedFile()) {
+          <div class="alert alert-success mb-2">
+            <span>✓ Respaldo físico ya adjunto en el borrador. Puede reemplazarlo o enviar directamente.</span>
+          </div>
+        }
+
+        @if (!hasRespaldoReady()) {
+          <p class="send-hint">Debes adjuntar la foto o PDF del formulario físico para realizar el envío.</p>
+        }
+
+        <div class="step-actions">
+          <button type="button" class="btn btn-secondary" (click)="prevStep()" [disabled]="submitting()">
+            Anterior
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="submit()"
+            [disabled]="!canSubmit()"
+          >
+            @if (submitting()) {
+              <span class="spinner" aria-hidden="true"></span>
+              <span>{{ uploadingRespaldo() ? 'Subiendo respaldo...' : 'Enviando...' }}</span>
+            } @else {
+              <span>Enviar Parte Diaria</span>
+            }
+          </button>
+        </div>
+      </section>
+    }
+  }
 </div>
 
-<!-- Si la Parte se creó pero falló la subida del respaldo (ej. 409 archivo duplicado) -->
-@if (createdPartePendingRespaldo(); as pending) {
-  <section class="card mb-2" style="border-left: 4px solid var(--sidh-warning);">
-    <h2 style="margin-top: 0;">Parte Diaria #{{ pending.id }} creada — Respaldo pendiente</h2>
-    <p class="text-secondary">
-      Los movimientos del <strong>{{ pending.fecha | fechaBo }}</strong> ya fueron guardados. Seleccione otro archivo de respaldo físico para completar el sellado.
-    </p>
-    <div class="respaldo-drop" (drop)="onFileDrop($event)" (dragover)="onDragOver($event)">
-      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" (change)="onFileSelected($event)" />
-      <p><strong>Seleccione o arrastre el respaldo físico</strong> (JPG, PNG, WEBP o PDF · máx. {{ maxRespaldoMb }} MB)</p>
-    </div>
-    <div class="flex-wrap mt-2">
-      <button type="button" class="btn btn-primary" (click)="retryUploadRespaldo()" [disabled]="uploadingRespaldo() || !selectedFile()">
-        {{ uploadingRespaldo() ? 'Subiendo...' : 'Subir Respaldo Ahora' }}
-      </button>
-      <a
-        routerLink="/partes-diarias/resumen"
-        [queryParams]="{ establecimiento_id: pending.id_establecimiento, fecha: pending.fecha }"
-        class="btn btn-secondary"
-      >
-        Ir al Resumen Diario
-      </a>
-    </div>
-  </section>
-} @else {
-  <!-- CABECERA DE LA PARTE DIARIA -->
-  <section class="card mb-2">
-    <div class="card-header">
-      <h2>1. Cabecera del Parte</h2>
-      <span class="text-muted" style="font-size: 0.8rem;">Zona horaria: America/La_Paz</span>
-    </div>
+<!-- MODAL DE HUÉSPED (CREAR / VER / EDITAR) -->
+@if (guestModalOpen()) {
+  <div class="modal-backdrop" role="dialog" aria-modal="true" (click)="closeGuestModal()">
+    <div class="modal-sheet" (click)="$event.stopPropagation()">
+      <header class="modal-head">
+        <div class="flex-wrap" style="gap: 0.5rem;">
+          <h3>{{ editingIndex() === null ? 'Registrar' : 'Editar' }} {{ getTipoTitulo(activeTipoMovimiento()) }}</h3>
+          <app-status-badge [status]="activeTipoMovimiento()" />
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="closeGuestModal()" aria-label="Cerrar">✕</button>
+      </header>
 
-    <form [formGroup]="headerForm" class="grid-3">
-      <div class="form-group" style="margin-bottom: 0;">
-        <label class="form-label" for="pd-est">Establecimiento <span class="req">*</span></label>
-        @if (establecimientos().length > 0) {
-          <select id="pd-est" class="form-select" formControlName="id_establecimiento">
-            <option [ngValue]="null">Seleccione establecimiento...</option>
-            @for (est of establecimientos(); track est.id) {
-              <option [ngValue]="est.id">{{ est.nombre }}</option>
+      <form [formGroup]="guestForm" (ngSubmit)="saveGuest()" class="modal-body" novalidate>
+        <!-- Hora OBLIGATORIA con widget mejorado (para Ingreso y Salida) -->
+        @if (activeTipoMovimiento() !== 'PERMANECE') {
+          <div class="form-group">
+            <label class="form-label">Hora de {{ activeTipoMovimiento() === 'LLEGO' ? 'ingreso' : 'salida' }} <span class="req">*</span></label>
+            <div class="time-widget">
+              <select
+                class="form-select time-sel"
+                [ngModel]="selectedHour()"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="onHourChange($event)"
+                aria-label="Hora"
+              >
+                <option value="">HH</option>
+                @for (h of hoursList; track h) {
+                  <option [value]="h">{{ h }}</option>
+                }
+              </select>
+              <span class="time-sep">:</span>
+              <select
+                class="form-select time-sel"
+                [ngModel]="selectedMinute()"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="onMinuteChange($event)"
+                aria-label="Minutos"
+              >
+                <option value="">MM</option>
+                @for (m of minutesList; track m) {
+                  <option [value]="m">{{ m }}</option>
+                }
+              </select>
+              <button type="button" class="btn btn-soft btn-sm" (click)="setHoraActual()">Ahora</button>
+            </div>
+            @if (guestForm.controls.hora_movimiento.touched && guestForm.controls.hora_movimiento.invalid) {
+              <span class="form-error">Seleccione la hora.</span>
             }
-          </select>
-        } @else {
+          </div>
+        }
+
+        <!-- Nombre completo (sin números) -->
+        <div class="form-group">
+          <label class="form-label">Nombre completo <span class="req">*</span></label>
           <input
-            id="pd-est"
-            type="number"
-            min="1"
+            type="text"
             class="form-control"
-            formControlName="id_establecimiento"
-            placeholder="ID de su establecimiento asignado"
+            formControlName="nombre_completo"
+            (input)="onNombreInput($event)"
+            placeholder="Nombres y apellidos (solo letras)"
           />
-          <span class="form-hint">Se autocompleta con su establecimiento asignado.</span>
-        }
-      </div>
-
-      <div class="form-group" style="margin-bottom: 0;">
-        <label class="form-label" for="pd-fecha">Fecha del Parte <span class="req">*</span></label>
-        <input id="pd-fecha" type="date" class="form-control" formControlName="fecha" />
-      </div>
-
-      <div class="form-group" style="margin-bottom: 0; justify-content: center;">
-        <label class="sm-toggle">
-          <input type="checkbox" formControlName="sin_movimiento" />
-          <div>
-            <strong>Día Sin Movimiento (S/M)</strong>
-            <span>Activar si no hubo ingresos, salidas ni permanencias.</span>
-          </div>
-        </label>
-      </div>
-    </form>
-
-    <!-- Aviso si ya existe una Parte Diaria para (establecimiento, fecha) -->
-    @if (existingParte(); as existing) {
-      <div class="alert alert-warning mt-2" role="alert">
-        <div style="flex: 1;">
-          <strong>Ya existe una Parte Diaria registrada para el {{ existing.fecha | fechaBo }}.</strong>
-          <p style="margin: 0.25rem 0 0.6rem; font-size: 0.85rem;">
-            Cada establecimiento registra una única Parte Diaria por fecha.
-            @if (!existing.respaldo) {
-              Esta parte aún no tiene respaldo físico adjunto; puede subirlo aquí mismo.
-            }
-          </p>
-          <div class="flex-wrap">
-            <a
-              routerLink="/partes-diarias/resumen"
-              [queryParams]="{ establecimiento_id: existing.id_establecimiento, fecha: existing.fecha }"
-              class="btn btn-primary btn-sm"
-            >
-              Ver Resumen Diario
-            </a>
-            @if (!existing.respaldo) {
-              <label class="btn btn-soft btn-sm" style="cursor: pointer;">
-                Adjuntar Respaldo
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  style="display: none;"
-                  (change)="onFileSelected($event); retryUploadRespaldo()"
-                />
-              </label>
-            }
-          </div>
-        </div>
-      </div>
-    }
-  </section>
-
-  <!-- CONSTRUCTORES DINÁMICOS DE MOVIMIENTOS -->
-  @if (!existingParte()) {
-    @if (headerForm.controls.sin_movimiento.value) {
-      <section class="card mb-2">
-        <div class="card-header">
-          <h2>2. Declaración Sin Movimiento (S/M)</h2>
-          <app-status-badge status="SM" />
-        </div>
-        <div class="form-group" style="margin-bottom: 0;" [formGroup]="headerForm">
-          <label class="form-label" for="pd-obs-sm">Observaciones (opcional)</label>
-          <textarea
-            id="pd-obs-sm"
-            class="form-textarea"
-            formControlName="observaciones"
-            placeholder="Si se deja vacío, el sistema guardará automáticamente 'S/M'."
-          ></textarea>
-        </div>
-      </section>
-    } @else {
-      <section class="card mb-2">
-        <div class="card-header">
-          <div>
-            <h2>2. Movimientos del Día</h2>
-            <span class="text-secondary" style="font-size: 0.84rem;">
-              Agregue uno por uno o genere varios ingresos al instante para transcribir su parte físico.
-            </span>
-          </div>
-          <div class="counter-pills">
-            <span class="pill pill-llego">Llegaron: {{ counters().llego }}</span>
-            <span class="pill pill-salio">Salieron: {{ counters().salio }}</span>
-            <span class="pill pill-perm">Permanecen: {{ counters().permanece }}</span>
-          </div>
-        </div>
-
-        <!-- Barra de acciones rápidas + generador por lote (ej. 6 ingresos) -->
-        <div class="builder-toolbar">
-          <div class="flex-wrap">
-            <button type="button" class="btn btn-primary btn-sm" (click)="addMovimiento('LLEGO')">
-              + Agregar Ingreso (Llegó)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" (click)="addMovimiento('SALIO')">
-              + Agregar Salida (Salió)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" (click)="addMovimiento('PERMANECE')">
-              + Agregar Permanencia
-            </button>
-          </div>
-
-          <div class="batch-box">
-            <label for="batch-qty" class="batch-label">Lote rápido:</label>
-            <input
-              id="batch-qty"
-              type="number"
-              min="1"
-              max="50"
-              class="batch-input"
-              [ngModel]="batchCount()"
-              (ngModelChange)="batchCount.set($event)"
-            />
-            <button type="button" class="btn btn-soft btn-sm" (click)="generateBatchIngresos()">
-              + Crear {{ batchCount() || 1 }} ingresos
-            </button>
-          </div>
-        </div>
-
-        <!-- Lista dinámica de tarjetas de movimiento -->
-        @if (detallesArray.length === 0) {
-          <div class="empty-movements">
-            <p><strong>Aún no hay movimientos agregados para el {{ headerForm.controls.fecha.value | fechaBo }}.</strong></p>
-            <p class="text-secondary">
-              Use <em>"+ Agregar Ingreso"</em> o el generador de <em>Lote rápido</em> (por ejemplo, 6 ingresos) para comenzar.
-            </p>
-          </div>
-        } @else {
-          <div class="movements-list">
-            @for (group of detallesArray.controls; track $index; let i = $index) {
-              <article class="movement-card" [formGroup]="group" [attr.data-tipo]="group.get('tipo_movimiento')?.value">
-                <header class="movement-header">
-                  <div class="flex-wrap">
-                    <span class="movement-index">#{{ i + 1 }}</span>
-                    <select class="tipo-select" formControlName="tipo_movimiento" [attr.aria-label]="'Tipo de movimiento fila ' + (i + 1)">
-                      <option value="LLEGO">LLEGÓ (Ingreso)</option>
-                      <option value="SALIO">SALIÓ (Egreso)</option>
-                      <option value="PERMANECE">PERMANECE</option>
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm text-danger"
-                    (click)="removeMovimiento(i)"
-                    [attr.aria-label]="'Eliminar movimiento ' + (i + 1)"
-                  >
-                    Eliminar
-                  </button>
-                </header>
-
-                <div class="movement-body">
-                  <!-- Nombre y Hora (comunes) -->
-                  <div class="grid-3">
-                    <div class="form-group" style="grid-column: span 2; margin-bottom: 0;">
-                      <label class="form-label">Nombre Completo del Huésped <span class="req">*</span></label>
-                      <input type="text" class="form-control" formControlName="nombre_completo" placeholder="Nombres y Apellidos" />
-                    </div>
-
-                    @if (group.get('tipo_movimiento')?.value !== 'PERMANECE') {
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <label class="form-label">Hora (opcional)</label>
-                        <input type="time" class="form-control" formControlName="hora_movimiento" />
-                      </div>
-                    }
-                  </div>
-
-                  <!-- Campos para LLEGO y PERMANECE -->
-                  @if (group.get('tipo_movimiento')?.value !== 'SALIO') {
-                    <div class="grid-3 mt-1">
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <label class="form-label">Habitación / Pieza <span class="req">*</span></label>
-                        @if (habitaciones().length > 0) {
-                          <select class="form-select" formControlName="id_habitacionestablecimiento">
-                            <option [ngValue]="null">Seleccione pieza...</option>
-                            @for (hab of habitaciones(); track hab.id) {
-                              <option [ngValue]="hab.id">
-                                Pieza {{ hab.nro_pieza }}{{ hab.descripcion ? ' — ' + hab.descripcion : '' }}
-                              </option>
-                            }
-                          </select>
-                        } @else {
-                          <input
-                            type="number"
-                            min="1"
-                            class="form-control"
-                            formControlName="id_habitacionestablecimiento"
-                            placeholder="ID habitación asignada"
-                          />
-                        }
-                      </div>
-
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <div class="flex-between">
-                          <label class="form-label">Nacionalidad <span class="req">*</span></label>
-                          <button type="button" class="inline-add" (click)="quickModal.set('nacionalidad')">+ Nueva</button>
-                        </div>
-                        <select class="form-select" formControlName="id_nacionalidad">
-                          <option [ngValue]="null">Seleccione...</option>
-                          @for (nac of catalogos.nacionalidades(); track nac.id) {
-                            <option [ngValue]="nac.id">{{ nac.nacionalidad }} ({{ nac.codificacion }})</option>
-                          }
-                        </select>
-                      </div>
-
-                      <!-- Regla dinámica de Procedencia (solo LLEGO) -->
-                      @if (group.get('tipo_movimiento')?.value === 'LLEGO') {
-                        <div class="form-group" style="margin-bottom: 0;">
-                          <label class="form-label">Procedencia (opcional)</label>
-                          @if (isBoliviaSelected(group)) {
-                            <select class="form-select" formControlName="procedencia">
-                              <option value="">Sin especificar</option>
-                              @for (dep of catalogos.departamentos(); track dep) {
-                                <option [value]="dep">{{ dep }}</option>
-                              }
-                            </select>
-                          } @else {
-                            <input
-                              type="text"
-                              class="form-control"
-                              formControlName="procedencia"
-                              maxlength="100"
-                              placeholder="Ciudad o país de procedencia"
-                            />
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
-
-                  <!-- Campos exclusivos de LLEGO -->
-                  @if (group.get('tipo_movimiento')?.value === 'LLEGO') {
-                    <div class="grid-4 mt-1">
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <label class="form-label">CI / Pasaporte <span class="req">*</span></label>
-                        <input type="text" class="form-control" formControlName="nro_ci_pasaporte" placeholder="Ej. 14803151-1A" />
-                      </div>
-
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <label class="form-label">Edad <span class="req">*</span></label>
-                        <input type="number" min="0" max="120" class="form-control" formControlName="edad" placeholder="Ej. 28" />
-                      </div>
-
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <label class="form-label">Estado Civil <span class="req">*</span></label>
-                        <select class="form-select" formControlName="estado_civil">
-                          <option [ngValue]="null">Seleccione...</option>
-                          @for (ec of catalogos.estadosCiviles(); track ec) {
-                            <option [value]="ec">{{ ec }}</option>
-                          }
-                        </select>
-                      </div>
-
-                      <div class="form-group" style="margin-bottom: 0;">
-                        <div class="flex-between">
-                          <label class="form-label">Profesión <span class="req">*</span></label>
-                          <button type="button" class="inline-add" (click)="quickModal.set('profesion')">+ Nueva</button>
-                        </div>
-                        <select class="form-select" formControlName="id_profesion">
-                          <option [ngValue]="null">Seleccione...</option>
-                          @for (prof of catalogos.profesiones(); track prof.id) {
-                            <option [ngValue]="prof.id">{{ prof.profesion }}</option>
-                          }
-                        </select>
-                      </div>
-                    </div>
-                  }
-                </div>
-              </article>
-            }
-          </div>
-        }
-
-        <div class="form-group mt-2" style="margin-bottom: 0;" [formGroup]="headerForm">
-          <label class="form-label" for="pd-obs">Observaciones generales (opcional)</label>
-          <input id="pd-obs" type="text" class="form-control" formControlName="observaciones" placeholder="Notas adicionales de la jornada" />
-        </div>
-      </section>
-    }
-
-    <!-- RESPALDO FÍSICO -->
-    <section class="card mb-2">
-      <div class="card-header">
-        <div>
-          <h2>3. Respaldo Físico del Parte Diaria</h2>
-          <span class="text-secondary" style="font-size: 0.84rem;">
-            Fotografíe o escanee la hoja física firmada. El sistema la sellará con SHA-256 y HMAC-SHA256.
-          </span>
-        </div>
-      </div>
-
-      @if (selectedFile(); as file) {
-        <div class="file-preview-box">
-          @if (filePreviewUrl(); as imgUrl) {
-            <img [src]="imgUrl" alt="Vista previa del respaldo físico" class="preview-thumb" />
-          } @else {
-            <div class="pdf-badge">PDF</div>
+          @if (guestForm.controls.nombre_completo.touched && guestForm.controls.nombre_completo.errors?.['pattern']) {
+            <span class="form-error">El nombre no puede contener números.</span>
+          } @else if (guestForm.controls.nombre_completo.touched && guestForm.controls.nombre_completo.invalid) {
+            <span class="form-error">Ingrese el nombre completo del huésped.</span>
           }
-          <div class="file-meta">
-            <strong>{{ file.name }}</strong>
-            <span>{{ file.type }} · {{ formatSize(file.size) }}</span>
+        </div>
+
+        <!-- Habitación / Pieza (OBLIGATORIA en Ingreso, Salida y Permanencia) -->
+        <div class="grid-2">
+          <div class="form-group" [style.grid-column]="activeTipoMovimiento() === 'SALIO' ? 'span 2' : null">
+            <label class="form-label">
+              {{ activeTipoMovimiento() === 'SALIO' ? 'Habitación de la que se retira' : 'Habitación / Pieza disponible' }}
+              <span class="req">*</span>
+            </label>
+            <app-searchable-select
+              [options]="habitacionOptions()"
+              [value]="guestForm.controls.id_habitacionestablecimiento.value"
+              [placeholder]="activeTipoMovimiento() === 'SALIO' ? 'Elige la pieza ocupada...' : 'Buscar pieza disponible (ej. 10)...'"
+              [invalid]="guestForm.controls.id_habitacionestablecimiento.touched && guestForm.controls.id_habitacionestablecimiento.invalid"
+              (valueChange)="onHabitacionSelected($event)"
+            />
+            @if (activeTipoMovimiento() !== 'SALIO' && habitacionOptions().length === 0) {
+              <span class="form-error">Todas las habitaciones configuradas alcanzaron su capacidad máxima.</span>
+            }
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="clearFile()">Quitar archivo</button>
-        </div>
-      } @else {
-        <div class="respaldo-drop" (drop)="onFileDrop($event)" (dragover)="onDragOver($event)">
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            capture="environment"
-            (change)="onFileSelected($event)"
-            aria-label="Seleccionar o fotografiar respaldo físico"
-          />
-          <p class="drop-title">Tome una foto o seleccione el archivo de respaldo</p>
-          <p class="drop-sub">Formatos permitidos: JPG, PNG, WEBP o PDF · Máximo {{ maxRespaldoMb }} MB</p>
-        </div>
-      }
-    </section>
 
-    <!-- BARRA DE ENVÍO -->
-    <div class="submit-bar">
-      <div class="submit-info">
-        @if (headerForm.controls.sin_movimiento.value) {
-          <strong>Declaración Sin Movimiento (S/M)</strong>
-        } @else {
-          <strong>{{ totalMovimientos() }} movimiento(s)</strong> listo(s) para enviar
-        }
-        <span>{{ selectedFile() ? 'Con respaldo físico adjunto' : 'Sin respaldo adjunto (puede subirlo luego)' }}</span>
-      </div>
+          @if (activeTipoMovimiento() !== 'SALIO') {
+            <div class="form-group">
+              <div class="flex-between">
+                <label class="form-label">País / Nacionalidad <span class="req">*</span></label>
+                <button type="button" class="inline-add" (click)="quickModal.set('nacionalidad')">+ Agregar</button>
+              </div>
+              <app-searchable-select
+                [options]="nacionalidadOptions()"
+                [value]="guestForm.controls.id_nacionalidad.value"
+                placeholder="Buscar país..."
+                [invalid]="guestForm.controls.id_nacionalidad.touched && guestForm.controls.id_nacionalidad.invalid"
+                (valueChange)="onNacionalidadSelected($event)"
+              />
+            </div>
+          }
+        </div>
 
-      <button type="button" class="btn btn-primary" (click)="submit()" [disabled]="submitting()">
-        @if (submitting()) {
-          <span class="spinner" aria-hidden="true"></span>
-          <span>{{ uploadingRespaldo() ? 'Sellando respaldo...' : 'Guardando Parte...' }}</span>
-        } @else {
-          <span>Guardar y Enviar Parte Diaria</span>
+        <!-- Sugerencia rápida de huéspedes actuales al registrar una Salida -->
+        @if (activeTipoMovimiento() === 'SALIO' && huespedesEnHabitacionSeleccionada().length > 0) {
+          <div class="mb-2" style="display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;">
+            <span class="text-muted" style="font-size: 0.74rem;">Huéspedes en esta pieza:</span>
+            @for (nombreSug of huespedesEnHabitacionSeleccionada(); track nombreSug) {
+              <button type="button" class="btn btn-soft btn-sm" style="min-height: 28px; font-size: 0.76rem;" (click)="selectSuggestedGuestName(nombreSug)">
+                {{ nombreSug }}
+              </button>
+            }
+          </div>
         }
-      </button>
+
+        <!-- Campos de Ingreso (LLEGO) -->
+        @if (activeTipoMovimiento() === 'LLEGO') {
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">CI / Pasaporte <span class="req">*</span></label>
+              <input
+                type="text"
+                class="form-control upper-input"
+                formControlName="nro_ci_pasaporte"
+                (input)="onCiInput($event)"
+                placeholder="Ej. 14803151-1A"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Edad <span class="req">*</span></label>
+              <input type="number" min="0" max="120" class="form-control" formControlName="edad" placeholder="Ej. 28" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">Estado civil <span class="req">*</span></label>
+              <select class="form-select" formControlName="estado_civil">
+                <option [ngValue]="null">Elige...</option>
+                @for (ec of catalogos.estadosCiviles(); track ec) {
+                  <option [value]="ec">{{ ec }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="form-group">
+              <div class="flex-between">
+                <label class="form-label">Profesión <span class="req">*</span></label>
+                <button type="button" class="inline-add" (click)="quickModal.set('profesion')">+ Agregar</button>
+              </div>
+              <app-searchable-select
+                [options]="profesionOptions()"
+                [value]="guestForm.controls.id_profesion.value"
+                placeholder="Buscar profesión..."
+                [invalid]="guestForm.controls.id_profesion.touched && guestForm.controls.id_profesion.invalid"
+                (valueChange)="onProfesionSelected($event)"
+              />
+            </div>
+          </div>
+
+          <!-- Regla de negocio de Procedencia -->
+          <div class="form-group">
+            <label class="form-label">
+              Procedencia
+              @if (isBoliviaSelected()) {
+                <span class="req">*</span>
+              } @else {
+                <span class="text-muted" style="font-weight: 400;">(opcional)</span>
+              }
+            </label>
+            @if (isBoliviaSelected()) {
+              <select class="form-select" formControlName="procedencia">
+                <option value="">Seleccione un departamento...</option>
+                @for (dep of catalogos.departamentos(); track dep) {
+                  <option [value]="dep">{{ dep }}</option>
+                }
+              </select>
+              @if (guestForm.controls.procedencia.touched && guestForm.controls.procedencia.invalid) {
+                <span class="form-error">Para nacionalidad boliviana debe elegir uno de los 9 departamentos.</span>
+              }
+            } @else {
+              <input
+                type="text"
+                class="form-control"
+                formControlName="procedencia"
+                maxlength="100"
+                placeholder="Ciudad o país de procedencia (fuera de Bolivia)"
+              />
+              @if (guestForm.controls.procedencia.touched && guestForm.controls.procedencia.errors?.['bolivianDepartmentNotAllowed']) {
+                <span class="form-error">Para huéspedes extranjeros, la procedencia debe ser fuera de los 9 departamentos de Bolivia.</span>
+              }
+            }
+          </div>
+        }
+
+        <footer class="modal-foot">
+          @if (editingIndex() !== null) {
+            <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="deleteEditingGuest()">
+              Eliminar
+            </button>
+          } @else {
+            <span></span>
+          }
+          <div class="flex-wrap">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="closeGuestModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm" [disabled]="savingGuest()">
+              {{ savingGuest() ? 'Guardando...' : (editingIndex() === null ? 'Guardar' : 'Guardar cambios') }}
+            </button>
+          </div>
+        </footer>
+      </form>
     </div>
-  }
+  </div>
 }
 
-<!-- Mini-modal de alta rápida de Nacionalidad o Profesión -->
+<!-- MINI MODAL ALTA RÁPIDA -->
 @if (quickModal(); as mode) {
-  <div class="quick-backdrop" role="dialog" aria-modal="true" (click)="quickModal.set(null)">
-    <div class="quick-card" (click)="$event.stopPropagation()">
-      <h3 style="margin-top: 0; color: var(--sidh-primary);">
-        {{ mode === 'nacionalidad' ? 'Nueva Nacionalidad' : 'Nueva Profesión' }}
-      </h3>
-
-      @if (mode === 'nacionalidad') {
-        <div class="form-group">
-          <label class="form-label">Nombre del país / nacionalidad</label>
-          <input type="text" class="form-control" [(ngModel)]="quickNacNombre" placeholder="Ej. Suiza" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Código (2 a 4 letras)</label>
-          <input type="text" class="form-control" [(ngModel)]="quickNacCodigo" maxlength="4" placeholder="Ej. CHE" />
-        </div>
-      } @else {
-        <div class="form-group">
-          <label class="form-label">Nombre de la profesión</label>
-          <input type="text" class="form-control" [(ngModel)]="quickProfNombre" placeholder="Ej. Arquitecto" />
-        </div>
-      }
-
-      <div class="flex-wrap" style="justify-content: flex-end;">
-        <button type="button" class="btn btn-secondary btn-sm" (click)="quickModal.set(null)">Cancelar</button>
-        <button type="button" class="btn btn-primary btn-sm" (click)="saveQuickCatalog()" [disabled]="quickSaving()">
-          {{ quickSaving() ? 'Guardando...' : 'Guardar' }}
-        </button>
+  <div class="modal-backdrop" style="z-index: 9600;" role="dialog" aria-modal="true" (click)="quickModal.set(null)">
+    <div class="modal-sheet" style="max-width: 380px;" (click)="$event.stopPropagation()">
+      <header class="modal-head">
+        <h3>{{ mode === 'nacionalidad' ? 'Nueva Nacionalidad' : 'Nueva Profesión' }}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="quickModal.set(null)">✕</button>
+      </header>
+      <div class="modal-body">
+        @if (mode === 'nacionalidad') {
+          <div class="form-group">
+            <label class="form-label">País / Nacionalidad</label>
+            <input type="text" class="form-control" [(ngModel)]="quickNacNombre" placeholder="Ej. Suiza" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Código corto (2 a 4 letras)</label>
+            <input type="text" class="form-control upper-input" [(ngModel)]="quickNacCodigo" maxlength="4" placeholder="Ej. CHE" />
+          </div>
+        } @else {
+          <div class="form-group">
+            <label class="form-label">Profesión</label>
+            <input type="text" class="form-control" [(ngModel)]="quickProfNombre" placeholder="Ej. Arquitecto" />
+          </div>
+        }
+        <footer class="modal-foot">
+          <span></span>
+          <div class="flex-wrap">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="quickModal.set(null)">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="saveQuickCatalog()" [disabled]="quickSaving()">
+              {{ quickSaving() ? 'Guardando...' : 'Guardar' }}
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   </div>

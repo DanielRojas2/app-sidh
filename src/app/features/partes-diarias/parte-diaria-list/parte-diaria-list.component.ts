@@ -18,58 +18,94 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
     <div class="page-header">
       <div>
         <h1 class="page-title">Partes Diarias</h1>
-        <p class="page-subtitle">Historial de partes diarias registradas y estado de sus respaldos físicos.</p>
+        <p class="page-subtitle">Revisa tus registros guardados y sube fotos pendientes.</p>
       </div>
       @if (auth.userRole() !== 'ADMIN') {
-        <a routerLink="/partes-diarias/nueva" class="btn btn-primary">+ Nueva Parte Diaria</a>
+        <a routerLink="/partes-diarias/nueva" class="btn btn-primary btn-sm">+ Nueva Parte</a>
       }
     </div>
 
-    <section class="card mb-2">
-      <div class="grid-3">
-        @if (establecimientos().length > 0) {
-          <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="f-est">Establecimiento</label>
-            <select id="f-est" class="form-select" [(ngModel)]="filtroEstId" (ngModelChange)="buscar()">
-              <option [ngValue]="null">Todos</option>
+    <section class="data-panel">
+      <div class="data-toolbar">
+        <div class="filters-row">
+          @if (establecimientos().length > 1) {
+            <select class="form-select filter-ctrl" [(ngModel)]="filtroEstId" (ngModelChange)="buscar()" aria-label="Filtrar por establecimiento">
+              <option [ngValue]="null">Todos los establecimientos</option>
               @for (est of establecimientos(); track est.id) {
                 <option [ngValue]="est.id">{{ est.nombre }}</option>
               }
             </select>
-          </div>
-        }
+          }
 
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="form-label" for="f-fecha">Fecha</label>
-          <input id="f-fecha" type="date" class="form-control" [(ngModel)]="filtroFecha" (ngModelChange)="buscar()" />
-        </div>
+          <input type="date" class="form-control filter-ctrl" [(ngModel)]="filtroFecha" (ngModelChange)="buscar()" aria-label="Filtrar por fecha" />
 
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="form-label" for="f-sm">Tipo</label>
-          <select id="f-sm" class="form-select" [(ngModel)]="filtroSm" (ngModelChange)="buscar()">
-            <option value="ALL">Todas</option>
-            <option value="false">Con movimiento</option>
-            <option value="true">Sin Movimiento (S/M)</option>
+          <select class="form-select filter-ctrl" [(ngModel)]="filtroSm" (ngModelChange)="buscar()" aria-label="Filtrar por tipo">
+            <option value="ALL">Todos los días</option>
+            <option value="false">Con huéspedes</option>
+            <option value="true">Sin huéspedes (S/M)</option>
           </select>
         </div>
       </div>
-    </section>
 
-    <section class="card">
       @if (loading()) {
-        <p class="text-secondary">Cargando partes diarias...</p>
+        <div class="empty-msg">Cargando partes diarias...</div>
       } @else if (partes().length === 0) {
-        <p class="text-secondary" style="margin: 0;">No se encontraron partes diarias con los filtros seleccionados.</p>
+        <div class="empty-msg">No se encontraron partes diarias con esos filtros.</div>
       } @else {
-        <div class="table-wrap">
+        <!-- Vista de tarjetas táctiles para móvil -->
+        <div class="mobile-cards">
+          @for (parte of partes(); track parte.id) {
+            <article class="m-card">
+              <div class="m-card-top">
+                <div>
+                  <strong>{{ parte.fecha | fechaBo }}</strong>
+                  @if (establecimientos().length > 1 || auth.userRole() === 'ADMIN') {
+                    <span class="m-sub">{{ getEstNombre(parte.id_establecimiento) }}</span>
+                  }
+                  <span class="m-sub">
+                    {{ parte.sin_movimiento ? 'Sin huéspedes (S/M)' : parte.detalles.length + ' movimiento(s)' }}
+                  </span>
+                </div>
+                <span class="photo-tag" [class.ok]="!!parte.respaldo">
+                  {{ parte.respaldo ? '✓ Foto lista' : 'Falta foto' }}
+                </span>
+              </div>
+
+              <div class="m-card-actions">
+                <a
+                  routerLink="/partes-diarias/resumen"
+                  [queryParams]="{ establecimiento_id: parte.id_establecimiento, fecha: parte.fecha }"
+                  class="btn btn-secondary btn-sm"
+                >
+                  Ver Resumen
+                </a>
+                @if (!parte.respaldo && auth.userRole() !== 'ADMIN') {
+                  <label class="btn btn-soft btn-sm" style="cursor: pointer;">
+                    {{ uploadingId() === parte.id ? 'Subiendo...' : 'Subir Foto' }}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      capture="environment"
+                      style="display: none;"
+                      (change)="onUploadRespaldo(parte.id, $event)"
+                    />
+                  </label>
+                }
+              </div>
+            </article>
+          }
+        </div>
+
+        <!-- Tabla limpia para escritorio -->
+        <div class="desktop-table table-wrap">
           <table class="sidh-table">
             <thead>
               <tr>
                 <th>Fecha</th>
                 <th>Establecimiento</th>
                 <th>Movimientos</th>
-                <th>Respaldo Físico</th>
-                <th>Acciones</th>
+                <th>Foto / Respaldo</th>
+                <th style="text-align: right;">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -85,14 +121,12 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
                     }
                   </td>
                   <td>
-                    @if (parte.respaldo) {
-                      <app-status-badge status="INTEGRO" />
-                    } @else {
-                      <app-status-badge status="PENDIENTE" />
-                    }
+                    <span class="photo-tag" [class.ok]="!!parte.respaldo">
+                      {{ parte.respaldo ? '✓ Foto adjunta' : 'Pendiente' }}
+                    </span>
                   </td>
-                  <td>
-                    <div class="flex-wrap">
+                  <td style="text-align: right;">
+                    <div class="flex-wrap" style="justify-content: flex-end;">
                       <a
                         routerLink="/partes-diarias/resumen"
                         [queryParams]="{ establecimiento_id: parte.id_establecimiento, fecha: parte.fecha }"
@@ -102,7 +136,7 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
                       </a>
                       @if (!parte.respaldo && auth.userRole() !== 'ADMIN') {
                         <label class="btn btn-soft btn-sm" style="cursor: pointer;">
-                          {{ uploadingId() === parte.id ? 'Subiendo...' : 'Subir Respaldo' }}
+                          {{ uploadingId() === parte.id ? 'Subiendo...' : 'Subir Foto' }}
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -121,6 +155,75 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
       }
     </section>
   `,
+  styles: [
+    `
+      .filters-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        width: 100%;
+      }
+      .filter-ctrl {
+        flex: 1;
+        min-width: 140px;
+        min-height: 36px;
+        font-size: 0.84rem;
+      }
+      .empty-msg {
+        padding: 2rem 1rem;
+        text-align: center;
+        color: var(--sidh-text-muted);
+        font-size: 0.88rem;
+      }
+      .mobile-cards {
+        display: flex;
+        flex-direction: column;
+        @media (min-width: 768px) { display: none; }
+      }
+      .desktop-table {
+        display: none;
+        @media (min-width: 768px) { display: block; }
+      }
+      .m-card {
+        padding: 0.9rem 1rem;
+        border-bottom: 1px solid var(--sidh-border);
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        &:last-child { border-bottom: none; }
+      }
+      .m-card-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+        strong { display: block; font-size: 0.94rem; }
+      }
+      .m-sub {
+        display: block;
+        font-size: 0.78rem;
+        color: var(--sidh-text-muted);
+      }
+      .m-card-actions {
+        display: flex;
+        gap: 0.5rem;
+        .btn { flex: 1; }
+      }
+      .photo-tag {
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 0.2rem 0.55rem;
+        border-radius: 99px;
+        background: var(--sidh-warning-bg);
+        color: var(--sidh-warning);
+        white-space: nowrap;
+        &.ok {
+          background: var(--sidh-success-bg);
+          color: var(--sidh-success);
+        }
+      }
+    `,
+  ],
 })
 export class ParteDiariaListComponent implements OnInit {
   readonly auth = inject(AuthService);
@@ -179,12 +282,12 @@ export class ParteDiariaListComponent implements OnInit {
     this.partesSrv.subirRespaldo(parteId, file).subscribe({
       next: () => {
         this.uploadingId.set(null);
-        this.toast.success('Respaldo sellado', 'Archivo adjuntado correctamente.');
+        this.toast.success('Foto guardada', 'El respaldo físico se subió correctamente.');
         this.buscar();
       },
       error: (err: HttpErrorResponse) => {
         this.uploadingId.set(null);
-        this.toast.fromHttpError(err, 'No se pudo subir el respaldo');
+        this.toast.fromHttpError(err, 'No se pudo subir la foto');
       },
     });
   }

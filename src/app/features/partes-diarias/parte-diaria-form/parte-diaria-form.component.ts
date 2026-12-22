@@ -1,20 +1,25 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import {
-  FormArray,
+  AbstractControl,
   FormBuilder,
-  FormGroup,
   FormsModule,
   ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  BorradorParteDiariaResponse,
   Establecimiento,
   EstadoCivil,
+  EstadoHabitacionesResponse,
   HabitacionEstablecimiento,
   ParteDiaria,
+  ParteDiariaDetalle,
   ParteDiariaDetalleCreate,
   TipoMovimiento,
 } from '../../../core/models/sidh.models';
@@ -23,9 +28,19 @@ import { CatalogosService } from '../../../core/services/catalogos.service';
 import { EstablecimientosService } from '../../../core/services/establecimientos.service';
 import { HabitacionesService } from '../../../core/services/habitaciones.service';
 import { PartesDiariasService } from '../../../core/services/partes-diarias.service';
+import { SecureDraftService } from '../../../core/services/secure-draft.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { formatBytes, getTodayLaPazISO } from '../../../core/utils/date-bo.util';
+import {
+  formatBytes,
+  getCurrentHourLaPaz,
+  getTodayLaPazISO,
+  getYesterdayLaPazISO,
+} from '../../../core/utils/date-bo.util';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import {
+  SearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/searchable-select.component';
 import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
 
 const ALLOWED_RESPALDO_MIMES = [
@@ -35,6 +50,16 @@ const ALLOWED_RESPALDO_MIMES = [
   'application/pdf',
 ];
 
+type DetalleItem = ParteDiariaDetalleCreate & { id?: number };
+
+function normalizeText(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
 @Component({
   selector: 'app-parte-diaria-form',
   standalone: true,
@@ -43,6 +68,7 @@ const ALLOWED_RESPALDO_MIMES = [
     FormsModule,
     RouterLink,
     StatusBadgeComponent,
+    SearchableSelectComponent,
     FechaBoPipe,
   ],
   templateUrl: './parte-diaria-form.component.html',
@@ -56,80 +82,294 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
   private readonly establecimientosSrv = inject(EstablecimientosService);
   private readonly habitacionesSrv = inject(HabitacionesService);
   private readonly partesSrv = inject(PartesDiariasService);
+  private readonly draftSrv = inject(SecureDraftService);
   private readonly toast = inject(ToastService);
 
-  readonly establecimientos = signal<Establecimiento[]>([]);
-  readonly habitaciones = signal<HabitacionEstablecimiento[]>([]);
-  readonly existingParte = signal<ParteDiaria | null>(null);
-  readonly checkingExisting = signal(false);
+  // Flujo en 3 pasos
+  readonly step = signal<1 | 2 | 3>(1);
+  readonly declaracionVeracidad = signal(false);
 
+  // Fechas oficiales America/La_Paz (solo Ayer y Hoy)
+  readonly hoy = getTodayLaPazISO();
+  readonly ayer = getYesterdayLaPazISO();
+  readonly enVentanaMatutina = getCurrentHourLaPaz() < 12;
+
+  readonly establecimientos = signal<Establecimiento[]>([]);
+  readonly assignedEstablecimientoName = signal<string | null>(null);
+  readonly habitaciones = signal<HabitacionEstablecimiento[]>([]);
+  readonly estadoHabitaciones = signal<EstadoHabitacionesResponse | null>(null);
+  readonly existingParte = signal<ParteDiaria | null>(null);
+
+  // Estado del borrador colaborativo en backend
+  readonly borradorInfo = signal<BorradorParteDiariaResponse | null>(null);
+  readonly detalles = signal<DetalleItem[]>([]);
+  readonly savingGuest = signal(false);
+  readonly lastSyncLabel = signal<string | null>(null);
+
+  // Modal de Huésped
+  readonly guestModalOpen = signal(false);
+  readonly editingIndex = signal<number | null>(null);
+  readonly activeTipoMovimiento = signal<TipoMovimiento>('LLEGO');
+  readonly selectedRoomIdForModal = signal<number | null>(null);
+
+  // Widget de Hora (HH : MM)
+  readonly hoursList = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+  readonly minutesList = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+  readonly selectedHour = signal<string>('');
+  readonly selectedMinute = signal<string>('');
+
+  // Respaldo físico obligatorio
   readonly submitting = signal(false);
   readonly uploadingRespaldo = signal(false);
   readonly createdPartePendingRespaldo = signal<ParteDiaria | null>(null);
-
-  // Batch helper (ej. "6 ingresos" -> genera 6 filas LLEGO al instante)
-  readonly batchCount = signal(6);
-
-  // Respaldo físico seleccionado
   readonly selectedFile = signal<File | null>(null);
   readonly filePreviewUrl = signal<string | null>(null);
   readonly maxRespaldoMb = environment.maxRespaldoSizeMb;
 
-  // Mini-modales de alta rápida de catálogos
+  // Mini-modal alta rápida
   readonly quickModal = signal<'nacionalidad' | 'profesion' | null>(null);
   readonly quickSaving = signal(false);
   quickNacNombre = '';
   quickNacCodigo = '';
   quickProfNombre = '';
 
-  // Contadores reactivos
-  readonly counters = signal({ llego: 0, salio: 0, permanece: 0 });
-  readonly totalMovimientos = computed(
-    () => this.counters().llego + this.counters().salio + this.counters().permanece
+  /**
+   * Opciones de habitaciones filtradas dinámicamente según tipo de movimiento y capacidad_maxima:
+   * - LLEGO / PERMANECE: oculta habitaciones que alcanzaron su capacidad_maxima; muestra cupos en habitaciones >= 2 pers.
+   * - SALIO: prioriza habitaciones ocupadas (o con ingresos en el borrador) para elegir de dónde se retira el huésped.
+   */
+  readonly habitacionOptions = computed<SelectOption[]>(() => {
+    const tipo = this.activeTipoMovimiento();
+    const rooms = this.habitaciones();
+    const list = this.detalles();
+    const editIdx = this.editingIndex();
+
+    if (tipo === 'SALIO') {
+      const occupiedIds = new Set<number>(
+        (this.estadoHabitaciones()?.habitaciones_ocupadas ?? []).map(
+          (r) => r.id_habitacionestablecimiento ?? r.id
+        )
+      );
+      list.forEach((d, idx) => {
+        if (idx !== editIdx && d.id_habitacionestablecimiento && d.tipo_movimiento !== 'SALIO') {
+          occupiedIds.add(Number(d.id_habitacionestablecimiento));
+        }
+      });
+
+      const occupiedRooms = rooms.filter(
+        (h) => h.estado === 'OCUPADA' || (h.ocupantes_actuales ?? 0) > 0 || occupiedIds.has(h.id)
+      );
+      const source = occupiedRooms.length > 0 ? occupiedRooms : rooms;
+
+      return source.map((h) => {
+        const tipoLbl = h.tipo_habitacion?.tipo_habitacion ?? '';
+        const occ = h.ocupantes_actuales ?? 0;
+        const cap = h.capacidad_maxima ?? 1;
+        const suffix = occ > 0 ? ` · ${occ}/${cap} ocup.` : '';
+        return {
+          value: h.id,
+          label: `Pieza ${h.nro_pieza}${tipoLbl ? ' (' + tipoLbl + suffix + ')' : ''}`,
+          keywords: `${h.nro_pieza} ${tipoLbl} ${h.descripcion ?? ''}`,
+        };
+      });
+    }
+
+    // LLEGO o PERMANECE: verificar capacidad_maxima en tiempo real
+    return rooms
+      .map((h) => {
+        const cap = h.capacidad_maxima ?? 1;
+        let llegos = 0;
+        let permaneces = 0;
+        let salidas = 0;
+
+        list.forEach((d, idx) => {
+          if (idx === editIdx) return;
+          if (Number(d.id_habitacionestablecimiento) !== h.id) return;
+          if (d.tipo_movimiento === 'LLEGO') llegos++;
+          else if (d.tipo_movimiento === 'PERMANECE') permaneces++;
+          else if (d.tipo_movimiento === 'SALIO') salidas++;
+        });
+
+        const baseOcup = Math.max(h.ocupantes_actuales ?? 0, permaneces);
+        const proyectados = Math.max(0, baseOcup - salidas) + llegos;
+        return { room: h, cap, proyectados };
+      })
+      .filter(({ cap, proyectados }) => proyectados < cap)
+      .map(({ room: h, cap, proyectados }) => {
+        const tipoLbl = h.tipo_habitacion?.tipo_habitacion ?? '';
+        const cupoInfo = cap > 1 ? ` · ${proyectados}/${cap} ocup.` : '';
+        return {
+          value: h.id,
+          label: `Pieza ${h.nro_pieza}${tipoLbl ? ' (' + tipoLbl + cupoInfo + ')' : ''}`,
+          keywords: `${h.nro_pieza} ${tipoLbl} ${h.descripcion ?? ''}`,
+        };
+      });
+  });
+
+  /**
+   * Huéspedes actuales dentro de la habitación seleccionada (para autocompletar en 1 toque al registrar SALIDA).
+   */
+  readonly huespedesEnHabitacionSeleccionada = computed<string[]>(() => {
+    if (this.activeTipoMovimiento() !== 'SALIO') return [];
+    const roomId = this.selectedRoomIdForModal();
+    if (!roomId) return [];
+
+    const names = new Set<string>();
+    const occ = (this.estadoHabitaciones()?.habitaciones_ocupadas ?? []).find(
+      (r) => (r.id_habitacionestablecimiento ?? r.id) === roomId
+    );
+    occ?.huespedes_actuales?.forEach((h) => {
+      if (h.nombre_completo) names.add(h.nombre_completo);
+    });
+    this.detalles().forEach((d) => {
+      if (
+        Number(d.id_habitacionestablecimiento) === roomId &&
+        (d.tipo_movimiento === 'LLEGO' || d.tipo_movimiento === 'PERMANECE')
+      ) {
+        names.add(d.nombre_completo);
+      }
+    });
+    return [...names];
+  });
+
+  readonly nacionalidadOptions = computed<SelectOption[]>(() =>
+    this.catalogos.nacionalidades().map((n) => ({
+      value: n.id,
+      label: n.nacionalidad,
+      keywords: `${n.nacionalidad} ${n.codificacion}`,
+    }))
   );
+
+  readonly profesionOptions = computed<SelectOption[]>(() =>
+    this.catalogos.profesiones().map((p) => ({
+      value: p.id,
+      label: p.profesion,
+    }))
+  );
+
+  readonly counters = computed(() => {
+    const list = this.detalles();
+    return {
+      llego: list.filter((d) => d.tipo_movimiento === 'LLEGO').length,
+      salio: list.filter((d) => d.tipo_movimiento === 'SALIO').length,
+      permanece: list.filter((d) => d.tipo_movimiento === 'PERMANECE').length,
+    };
+  });
+
+  readonly currentEstablecimientoNombre = computed(() => {
+    const id = this.headerForm.controls.id_establecimiento.value;
+    if (id) {
+      const fromList = this.establecimientos().find((e) => e.id === Number(id))?.nombre;
+      if (fromList) return fromList;
+    }
+    return this.assignedEstablecimientoName();
+  });
+
+  readonly hasRespaldoReady = computed(
+    () => !!this.selectedFile() || !!this.borradorInfo()?.parte_diaria?.respaldo
+  );
+
+  readonly canSubmit = computed(() => {
+    const sinMov = this.headerForm.controls.sin_movimiento.value;
+    const hasMovs = this.detalles().length > 0;
+    return (
+      this.hasRespaldoReady() &&
+      this.declaracionVeracidad() &&
+      (sinMov || hasMovs) &&
+      !this.submitting()
+    );
+  });
 
   readonly headerForm = this.fb.nonNullable.group({
     id_establecimiento: [null as number | null, [Validators.required, Validators.min(1)]],
-    fecha: [getTodayLaPazISO(), [Validators.required]],
+    fecha: [this.hoy, [Validators.required]],
     sin_movimiento: [false],
     observaciones: [''],
   });
 
-  readonly detallesArray = this.fb.array<FormGroup>([]);
+  readonly guestForm = this.fb.group({
+    tipo_movimiento: ['LLEGO' as TipoMovimiento, [Validators.required]],
+    hora_movimiento: [''],
+    nombre_completo: [
+      '',
+      [Validators.required, Validators.minLength(2), Validators.pattern(/^[^0-9]+$/)],
+    ],
+    nro_ci_pasaporte: [''],
+    edad: [null as number | null],
+    estado_civil: [null as EstadoCivil | null],
+    id_habitacionestablecimiento: [null as number | null, [Validators.required]],
+    id_nacionalidad: [null as number | null],
+    procedencia: [''],
+    id_profesion: [null as number | null],
+  });
 
   readonly formatSize = formatBytes;
 
   ngOnInit(): void {
+    this.draftSrv.purgeExpiredDrafts();
     this.loadCatalogos();
     this.loadEstablecimientos();
 
     this.headerForm.controls.id_establecimiento.valueChanges.subscribe((estId) => {
       if (estId) {
-        this.loadHabitaciones(Number(estId));
-        this.checkExistingParte();
-        this.tryRestoreDraft();
+        this.loadHabitacionesYEstado(Number(estId));
+        this.syncBorradorBackend();
       } else {
         this.habitaciones.set([]);
+        this.estadoHabitaciones.set(null);
       }
     });
 
     this.headerForm.controls.fecha.valueChanges.subscribe(() => {
-      this.checkExistingParte();
-      this.tryRestoreDraft();
+      this.syncBorradorBackend();
     });
 
-    this.headerForm.controls.sin_movimiento.valueChanges.subscribe(() => {
-      this.saveDraft();
-    });
-
-    this.detallesArray.valueChanges.subscribe(() => {
-      this.recalcCounters();
-      this.saveDraft();
+    this.headerForm.controls.sin_movimiento.valueChanges.subscribe((val) => {
+      this.syncHeaderPatch({ sin_movimiento: val });
     });
   }
 
   ngOnDestroy(): void {
     this.revokePreview();
+  }
+
+  setFechaPermitida(fechaIso: string): void {
+    if (fechaIso !== this.ayer && fechaIso !== this.hoy) return;
+    this.headerForm.controls.fecha.setValue(fechaIso);
+  }
+
+  nextStep(): void {
+    if (this.step() === 1) {
+      if (this.headerForm.invalid) {
+        this.headerForm.markAllAsTouched();
+        this.toast.warning('Faltan datos', 'Verifica que tu establecimiento esté cargado.');
+        return;
+      }
+      if (this.existingParte()) {
+        this.toast.warning('Ya existe un registro', 'Ya se envió la Parte Diaria para esta fecha.');
+        return;
+      }
+      this.step.set(this.headerForm.controls.sin_movimiento.value ? 3 : 2);
+    } else if (this.step() === 2) {
+      if (this.detalles().length === 0) {
+        this.toast.warning('Sin huéspedes anotados', 'Agrega al menos un huésped antes de continuar.');
+        return;
+      }
+      // Sincronizar observaciones antes de pasar al paso 3
+      const obs = this.headerForm.controls.observaciones.value;
+      if (obs !== (this.borradorInfo()?.parte_diaria?.observaciones ?? '')) {
+        this.syncHeaderPatch({ observaciones: obs });
+      }
+      this.step.set(3);
+    }
+  }
+
+  prevStep(): void {
+    if (this.step() === 3) {
+      this.step.set(this.headerForm.controls.sin_movimiento.value ? 1 : 2);
+    } else if (this.step() === 2) {
+      this.step.set(1);
+    }
   }
 
   private loadCatalogos(): void {
@@ -140,156 +380,450 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
   }
 
   private loadEstablecimientos(): void {
-    if (this.auth.userRole() === 'DEPENDIENTE') {
-      // Para dependiente intentamos inferir el establecimiento desde sus partes previas o listado
-      this.partesSrv.listar().subscribe({
-        next: (partes) => {
-          if (partes.length > 0 && !this.headerForm.controls.id_establecimiento.value) {
-            this.headerForm.controls.id_establecimiento.setValue(partes[0].id_establecimiento);
-          }
-        },
-      });
-      return;
-    }
-
     this.establecimientosSrv.listar('APROBADO').subscribe({
       next: (list) => {
         this.establecimientos.set(list);
-        if (list.length === 1) {
+        if (list.length >= 1) {
+          this.assignedEstablecimientoName.set(list[0].nombre);
           this.headerForm.controls.id_establecimiento.setValue(list[0].id);
+        } else if (this.auth.userRole() === 'DEPENDIENTE') {
+          this.inferDependienteEstablecimiento();
         }
       },
-      error: (err: HttpErrorResponse) =>
-        this.toast.fromHttpError(err, 'No se pudieron cargar los establecimientos'),
+      error: () => {
+        if (this.auth.userRole() === 'DEPENDIENTE') {
+          this.inferDependienteEstablecimiento();
+        }
+      },
     });
   }
 
-  private loadHabitaciones(establecimientoId: number): void {
+  private inferDependienteEstablecimiento(): void {
+    this.partesSrv.listar().subscribe({
+      next: (partes) => {
+        if (partes.length > 0) {
+          const estId = partes[0].id_establecimiento;
+          this.headerForm.controls.id_establecimiento.setValue(estId);
+          this.establecimientosSrv.obtenerPorId(estId).subscribe({
+            next: (est) => this.assignedEstablecimientoName.set(est.nombre),
+            error: () => this.assignedEstablecimientoName.set('Mi Establecimiento'),
+          });
+        }
+      },
+    });
+  }
+
+  private loadHabitacionesYEstado(establecimientoId: number): void {
     this.habitacionesSrv.listarPorEstablecimiento(establecimientoId).subscribe({
       next: (list) => this.habitaciones.set(list),
       error: () => this.habitaciones.set([]),
     });
+    this.partesSrv.obtenerEstadoHabitaciones(establecimientoId).subscribe({
+      next: (estado) => this.estadoHabitaciones.set(estado),
+      error: () => this.estadoHabitaciones.set(null),
+    });
   }
 
-  checkExistingParte(): void {
+  /**
+   * Sincroniza con el borrador colaborativo del backend (multi-turno + caché TTL).
+   */
+  syncBorradorBackend(): void {
     const estId = this.headerForm.controls.id_establecimiento.value;
     const fecha = this.headerForm.controls.fecha.value;
-    if (!estId || !fecha) {
+    if (!estId || !fecha) return;
+
+    this.partesSrv.obtenerBorrador(Number(estId), fecha).subscribe({
+      next: (res) => {
+        this.applyBorradorResponse(res);
+      },
+      error: () => {
+        // Fallback: verificar si ya existe una parte enviada
+        this.partesSrv.listar({ establecimiento_id: Number(estId), fecha }).subscribe({
+          next: (list) => {
+            this.existingParte.set(list.length > 0 ? list[0] : null);
+          },
+        });
+      },
+    });
+  }
+
+  private applyBorradorResponse(res: BorradorParteDiariaResponse): void {
+    this.borradorInfo.set(res);
+    const pd = res?.parte_diaria ?? null;
+
+    if (!pd) {
       this.existingParte.set(null);
+      this.detalles.set([]);
+      this.headerForm.patchValue(
+        { sin_movimiento: false, observaciones: '' },
+        { emitEvent: false }
+      );
       return;
     }
 
-    this.checkingExisting.set(true);
-    this.partesSrv.listar({ establecimiento_id: Number(estId), fecha }).subscribe({
-      next: (list) => {
-        this.checkingExisting.set(false);
-        this.existingParte.set(list.length > 0 ? list[0] : null);
-      },
-      error: () => {
-        this.checkingExisting.set(false);
-        this.existingParte.set(null);
-      },
-    });
-  }
-
-  addMovimiento(tipo: TipoMovimiento = 'LLEGO', preset?: Partial<ParteDiariaDetalleCreate>): void {
-    const group = this.fb.group({
-      tipo_movimiento: [preset?.tipo_movimiento ?? tipo, [Validators.required]],
-      hora_movimiento: [preset?.hora_movimiento ?? ''],
-      nombre_completo: [preset?.nombre_completo ?? '', [Validators.required, Validators.minLength(2)]],
-      nro_ci_pasaporte: [preset?.nro_ci_pasaporte ?? ''],
-      edad: [preset?.edad ?? null],
-      estado_civil: [preset?.estado_civil ?? null as EstadoCivil | null],
-      id_habitacionestablecimiento: [preset?.id_habitacionestablecimiento ?? null],
-      id_nacionalidad: [preset?.id_nacionalidad ?? null],
-      procedencia: [preset?.procedencia ?? ''],
-      id_profesion: [preset?.id_profesion ?? null],
-    });
-
-    this.applyValidatorsForTipo(group, preset?.tipo_movimiento ?? tipo);
-
-    group.get('tipo_movimiento')?.valueChanges.subscribe((newTipo) => {
-      if (newTipo) {
-        this.applyValidatorsForTipo(group, newTipo as TipoMovimiento);
-        this.recalcCounters();
-      }
-    });
-
-    // Limpiar procedencia al cambiar nacionalidad entre BOL y extranjero
-    group.get('id_nacionalidad')?.valueChanges.subscribe(() => {
-      group.get('procedencia')?.setValue('');
-    });
-
-    this.detallesArray.push(group);
-    this.recalcCounters();
-  }
-
-  generateBatchIngresos(): void {
-    const count = Math.min(Math.max(Number(this.batchCount()) || 1, 1), 50);
-    for (let i = 0; i < count; i++) {
-      this.addMovimiento('LLEGO');
+    if (pd.estado === 'ENVIADA') {
+      this.existingParte.set(pd);
+      this.detalles.set(pd.detalles ?? []);
+      return;
     }
-    this.toast.info(
-      `${count} formularios de ingreso agregados`,
-      'Complete los datos de cada huésped y adjunte su respaldo físico.'
+
+    this.existingParte.set(null);
+    this.headerForm.patchValue(
+      {
+        sin_movimiento: Boolean(pd.sin_movimiento),
+        observaciones: pd.observaciones ?? '',
+      },
+      { emitEvent: false }
+    );
+    this.detalles.set(pd.detalles ?? []);
+    this.lastSyncLabel.set(
+      new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })
     );
   }
 
-  removeMovimiento(index: number): void {
-    this.detallesArray.removeAt(index);
-    this.recalcCounters();
+  private syncHeaderPatch(changes: { sin_movimiento?: boolean; observaciones?: string }): void {
+    const estId = this.headerForm.controls.id_establecimiento.value;
+    const fecha = this.headerForm.controls.fecha.value;
+    const info = this.borradorInfo();
+    if (!estId || !fecha || info?.parte_diaria?.estado === 'ENVIADA') return;
+
+    this.partesSrv
+      .actualizarBorrador(
+        Number(estId),
+        {
+          ...changes,
+          ...(info?.parte_diaria?.version !== undefined
+            ? { version_esperada: info.parte_diaria.version }
+            : {}),
+        },
+        fecha
+      )
+      .subscribe({
+        next: (updated) => this.applyBorradorResponse(updated),
+        error: (err: HttpErrorResponse) => {
+          if (err.status === 409) {
+            this.toast.info('Borrador actualizado por otro turno', 'Recargando cambios recientes...');
+            this.syncBorradorBackend();
+          }
+        },
+      });
   }
 
-  private applyValidatorsForTipo(group: FormGroup, tipo: TipoMovimiento): void {
-    const ci = group.get('nro_ci_pasaporte');
-    const edad = group.get('edad');
-    const estadoCivil = group.get('estado_civil');
-    const hab = group.get('id_habitacionestablecimiento');
-    const nac = group.get('id_nacionalidad');
-    const prof = group.get('id_profesion');
-    const proc = group.get('procedencia');
+  // --- Modal de Huésped ---
+  openAddGuest(tipo: TipoMovimiento): void {
+    this.editingIndex.set(null);
+    this.activeTipoMovimiento.set(tipo);
+    this.selectedRoomIdForModal.set(null);
+    this.guestForm.reset({
+      tipo_movimiento: tipo,
+      hora_movimiento: '',
+      nombre_completo: '',
+      nro_ci_pasaporte: '',
+      edad: null,
+      estado_civil: null,
+      id_habitacionestablecimiento: null,
+      id_nacionalidad: null,
+      procedencia: '',
+      id_profesion: null,
+    });
+    this.selectedHour.set('');
+    this.selectedMinute.set('');
+    if (tipo !== 'PERMANECE') {
+      this.setHoraActual();
+    }
+    this.applyGuestValidators(tipo);
+    this.guestModalOpen.set(true);
+  }
 
-    [ci, edad, estadoCivil, hab, nac, prof, proc].forEach((c) => c?.clearValidators());
+  openEditGuest(index: number): void {
+    const item = this.detalles()[index];
+    if (!item) return;
+
+    this.editingIndex.set(index);
+    this.activeTipoMovimiento.set(item.tipo_movimiento);
+    this.selectedRoomIdForModal.set(item.id_habitacionestablecimiento ?? null);
+    const hm = item.hora_movimiento ? item.hora_movimiento.slice(0, 5) : '';
+    const [hh, mm] = hm.includes(':') ? hm.split(':') : ['', ''];
+    this.selectedHour.set(hh);
+    this.selectedMinute.set(mm);
+
+    this.guestForm.reset({
+      tipo_movimiento: item.tipo_movimiento,
+      hora_movimiento: hm,
+      nombre_completo: item.nombre_completo,
+      nro_ci_pasaporte: item.nro_ci_pasaporte ?? '',
+      edad: item.edad ?? null,
+      estado_civil: item.estado_civil ?? null,
+      id_habitacionestablecimiento: item.id_habitacionestablecimiento ?? null,
+      id_nacionalidad: item.id_nacionalidad ?? null,
+      procedencia: item.procedencia ?? '',
+      id_profesion: item.id_profesion ?? null,
+    });
+    this.applyGuestValidators(item.tipo_movimiento);
+    this.guestModalOpen.set(true);
+  }
+
+  closeGuestModal(): void {
+    this.guestModalOpen.set(false);
+    this.editingIndex.set(null);
+    this.selectedRoomIdForModal.set(null);
+  }
+
+  // Widget de Hora
+  onHourChange(hh: string): void {
+    this.selectedHour.set(hh);
+    this.syncHoraControl();
+  }
+
+  onMinuteChange(mm: string): void {
+    this.selectedMinute.set(mm);
+    this.syncHoraControl();
+  }
+
+  setHoraActual(): void {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'America/La_Paz',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const [hh, mm] = fmt.format(new Date()).split(':');
+    this.selectedHour.set(hh);
+    this.selectedMinute.set(mm);
+    this.syncHoraControl();
+  }
+
+  private syncHoraControl(): void {
+    const h = this.selectedHour();
+    const m = this.selectedMinute();
+    this.guestForm.controls.hora_movimiento.setValue(h && m ? `${h}:${m}` : '');
+    this.guestForm.controls.hora_movimiento.markAsTouched();
+  }
+
+  onNombreInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const cleaned = input.value.replace(/[0-9]/g, '');
+    if (cleaned !== input.value) {
+      input.value = cleaned;
+      this.guestForm.controls.nombre_completo.setValue(cleaned);
+    }
+  }
+
+  onCiInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const upper = input.value.toUpperCase();
+    if (upper !== input.value) {
+      input.value = upper;
+      this.guestForm.controls.nro_ci_pasaporte.setValue(upper);
+    }
+  }
+
+  selectSuggestedGuestName(name: string): void {
+    this.guestForm.controls.nombre_completo.setValue(name);
+  }
+
+  onHabitacionSelected(val: number | string | null): void {
+    const num = val ? Number(val) : null;
+    this.selectedRoomIdForModal.set(num);
+    this.guestForm.controls.id_habitacionestablecimiento.setValue(num);
+    this.guestForm.controls.id_habitacionestablecimiento.markAsTouched();
+  }
+
+  onNacionalidadSelected(val: number | string | null): void {
+    this.guestForm.controls.id_nacionalidad.setValue(val ? Number(val) : null);
+    this.guestForm.controls.id_nacionalidad.markAsTouched();
+    this.guestForm.controls.procedencia.setValue('');
+    this.applyProcedenciaValidators();
+  }
+
+  onProfesionSelected(val: number | string | null): void {
+    this.guestForm.controls.id_profesion.setValue(val ? Number(val) : null);
+    this.guestForm.controls.id_profesion.markAsTouched();
+  }
+
+  saveGuest(): void {
+    this.applyProcedenciaValidators();
+    if (this.guestForm.invalid) {
+      this.guestForm.markAllAsTouched();
+      this.toast.warning('Revise el formulario', 'Complete los campos obligatorios correctamente.');
+      return;
+    }
+
+    const estId = this.headerForm.controls.id_establecimiento.value;
+    const fecha = this.headerForm.controls.fecha.value;
+    if (!estId || !fecha) return;
+
+    const raw = this.guestForm.getRawValue();
+    const record: ParteDiariaDetalleCreate = {
+      tipo_movimiento: this.activeTipoMovimiento(),
+      hora_movimiento: raw.hora_movimiento || null,
+      nombre_completo: (raw.nombre_completo ?? '').trim(),
+      nro_ci_pasaporte: raw.nro_ci_pasaporte ? raw.nro_ci_pasaporte.trim().toUpperCase() : null,
+      edad: raw.edad !== null && raw.edad !== undefined ? Number(raw.edad) : null,
+      estado_civil: raw.estado_civil ?? null,
+      id_habitacionestablecimiento: Number(raw.id_habitacionestablecimiento),
+      id_nacionalidad: raw.id_nacionalidad ? Number(raw.id_nacionalidad) : null,
+      procedencia: raw.procedencia?.trim() || null,
+      id_profesion: raw.id_profesion ? Number(raw.id_profesion) : null,
+    };
+
+    const idx = this.editingIndex();
+    const existingItem = idx !== null ? this.detalles()[idx] : null;
+    this.savingGuest.set(true);
+
+    // Persistencia atómica en el borrador colaborativo del backend
+    const req$ = existingItem?.id
+      ? this.partesSrv
+          .eliminarMovimientoBorrador(Number(estId), existingItem.id)
+          .pipe(
+            switchMap(() =>
+              this.partesSrv.agregarMovimientoBorrador(Number(estId), record, fecha)
+            )
+          )
+      : this.partesSrv.agregarMovimientoBorrador(Number(estId), record, fecha);
+
+    req$.subscribe({
+      next: (res) => {
+        this.savingGuest.set(false);
+        this.applyBorradorResponse(res);
+        this.closeGuestModal();
+        this.toast.success(
+          idx === null ? 'Huésped guardado' : 'Registro actualizado',
+          record.nombre_completo
+        );
+      },
+      error: (err: HttpErrorResponse) => {
+        this.savingGuest.set(false);
+        this.toast.fromHttpError(err, 'No se pudo guardar el movimiento');
+      },
+    });
+  }
+
+  deleteEditingGuest(): void {
+    const idx = this.editingIndex();
+    const estId = this.headerForm.controls.id_establecimiento.value;
+    if (idx === null || !estId) return;
+
+    const item = this.detalles()[idx];
+    if (item?.id) {
+      this.savingGuest.set(true);
+      this.partesSrv.eliminarMovimientoBorrador(Number(estId), item.id).subscribe({
+        next: (res) => {
+          this.savingGuest.set(false);
+          this.applyBorradorResponse(res);
+          this.closeGuestModal();
+          this.toast.info('Registro eliminado');
+        },
+        error: (err: HttpErrorResponse) => {
+          this.savingGuest.set(false);
+          this.toast.fromHttpError(err, 'No se pudo eliminar el registro');
+        },
+      });
+    } else {
+      this.detalles.update((list) => list.filter((_, i) => i !== idx));
+      this.closeGuestModal();
+    }
+  }
+
+  private applyGuestValidators(tipo: TipoMovimiento): void {
+    const {
+      hora_movimiento,
+      nro_ci_pasaporte,
+      edad,
+      estado_civil,
+      id_habitacionestablecimiento,
+      id_nacionalidad,
+      id_profesion,
+    } = this.guestForm.controls;
+
+    [
+      hora_movimiento,
+      nro_ci_pasaporte,
+      edad,
+      estado_civil,
+      id_habitacionestablecimiento,
+      id_nacionalidad,
+      id_profesion,
+    ].forEach((c) => c.clearValidators());
+
+    // Habitación ahora obligatoria para LLEGO, SALIO y PERMANECE
+    id_habitacionestablecimiento.setValidators([Validators.required]);
 
     if (tipo === 'LLEGO') {
-      ci?.setValidators([Validators.required]);
-      edad?.setValidators([Validators.required, Validators.min(0), Validators.max(120)]);
-      estadoCivil?.setValidators([Validators.required]);
-      hab?.setValidators([Validators.required]);
-      nac?.setValidators([Validators.required]);
-      prof?.setValidators([Validators.required]);
-      proc?.setValidators([Validators.maxLength(100)]);
+      hora_movimiento.setValidators([Validators.required]);
+      nro_ci_pasaporte.setValidators([Validators.required]);
+      edad.setValidators([Validators.required, Validators.min(0), Validators.max(120)]);
+      estado_civil.setValidators([Validators.required]);
+      id_nacionalidad.setValidators([Validators.required]);
+      id_profesion.setValidators([Validators.required]);
+    } else if (tipo === 'SALIO') {
+      hora_movimiento.setValidators([Validators.required]);
     } else if (tipo === 'PERMANECE') {
-      hab?.setValidators([Validators.required]);
-      nac?.setValidators([Validators.required]);
+      id_nacionalidad.setValidators([Validators.required]);
     }
 
-    [ci, edad, estadoCivil, hab, nac, prof, proc].forEach((c) =>
-      c?.updateValueAndValidity({ emitEvent: false })
-    );
+    [
+      hora_movimiento,
+      nro_ci_pasaporte,
+      edad,
+      estado_civil,
+      id_habitacionestablecimiento,
+      id_nacionalidad,
+      id_profesion,
+    ].forEach((c) => c.updateValueAndValidity({ emitEvent: false }));
+
+    this.applyProcedenciaValidators();
   }
 
-  isBoliviaSelected(group: FormGroup): boolean {
-    const nacId = Number(group.get('id_nacionalidad')?.value);
+  private applyProcedenciaValidators(): void {
+    const procCtrl = this.guestForm.controls.procedencia;
+    procCtrl.clearValidators();
+
+    if (this.activeTipoMovimiento() !== 'LLEGO') {
+      procCtrl.updateValueAndValidity({ emitEvent: false });
+      return;
+    }
+
+    if (this.isBoliviaSelected()) {
+      procCtrl.setValidators([Validators.required]);
+    } else {
+      procCtrl.setValidators([Validators.maxLength(100), this.notBolivianDepartmentValidator()]);
+    }
+    procCtrl.updateValueAndValidity({ emitEvent: false });
+  }
+
+  private notBolivianDepartmentValidator(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const val = normalizeText(String(control.value ?? ''));
+      if (!val) return null;
+      const deps = this.catalogos.departamentos().map((d) => normalizeText(d));
+      return deps.includes(val) ? { bolivianDepartmentNotAllowed: true } : null;
+    };
+  }
+
+  isBoliviaSelected(): boolean {
+    const nacId = Number(this.guestForm.controls.id_nacionalidad.value);
     if (!nacId) return false;
     const nac = this.catalogos.nacionalidades().find((n) => n.id === nacId);
     return nac?.codificacion?.toUpperCase() === 'BOL';
   }
 
-  private recalcCounters(): void {
-    let llego = 0;
-    let salio = 0;
-    let permanece = 0;
-    for (const ctrl of this.detallesArray.controls) {
-      const t = ctrl.get('tipo_movimiento')?.value;
-      if (t === 'LLEGO') llego++;
-      else if (t === 'SALIO') salio++;
-      else if (t === 'PERMANECE') permanece++;
-    }
-    this.counters.set({ llego, salio, permanece });
+  getTipoTitulo(tipo: TipoMovimiento): string {
+    if (tipo === 'LLEGO') return 'Ingreso';
+    if (tipo === 'SALIO') return 'Salida';
+    return 'Permanencia';
   }
 
-  // --- Gestión de Respaldo Físico ---
+  getHabitacionLabel(idHab: number | null | undefined): string {
+    if (!idHab) return '—';
+    const hab = this.habitaciones().find((h) => h.id === idHab);
+    if (!hab) return `Pieza #${idHab}`;
+    return hab.tipo_habitacion?.tipo_habitacion
+      ? `Pieza ${hab.nro_pieza} (${hab.tipo_habitacion.tipo_habitacion})`
+      : `Pieza ${hab.nro_pieza}`;
+  }
+
+  // --- Respaldo físico obligatorio ---
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -300,9 +834,7 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
   onFileDrop(event: DragEvent): void {
     event.preventDefault();
     const file = event.dataTransfer?.files?.[0];
-    if (file) {
-      this.setRespaldoFile(file);
-    }
+    if (file) this.setRespaldoFile(file);
   }
 
   onDragOver(event: DragEvent): void {
@@ -311,24 +843,16 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
 
   private setRespaldoFile(file: File): void {
     if (!ALLOWED_RESPALDO_MIMES.includes(file.type)) {
-      this.toast.error(
-        'Formato de archivo no permitido',
-        'Solo se aceptan imágenes JPG, PNG, WEBP o documentos PDF.'
-      );
+      this.toast.error('Formato no permitido', 'Sube una fotografía (JPG, PNG, WEBP) o un PDF.');
       return;
     }
-    const maxBytes = this.maxRespaldoMb * 1024 * 1024;
-    if (file.size > maxBytes) {
-      this.toast.error(
-        'Archivo demasiado grande',
-        `El tamaño máximo permitido es ${this.maxRespaldoMb} MB.`
-      );
+    if (file.size > this.maxRespaldoMb * 1024 * 1024) {
+      this.toast.error('Archivo muy grande', `El tamaño máximo es ${this.maxRespaldoMb} MB.`);
       return;
     }
 
     this.revokePreview();
     this.selectedFile.set(file);
-
     if (file.type.startsWith('image/')) {
       this.filePreviewUrl.set(URL.createObjectURL(file));
     }
@@ -347,121 +871,134 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
     }
   }
 
-  // --- Envío Maestro-Detalle + Respaldo ---
+  // --- Envío definitivo del borrador colaborativo ---
   submit(): void {
-    if (this.headerForm.invalid) {
-      this.headerForm.markAllAsTouched();
-      this.toast.warning('Datos de cabecera incompletos', 'Seleccione establecimiento y fecha.');
+    const estId = this.headerForm.controls.id_establecimiento.value;
+    const fecha = this.headerForm.controls.fecha.value;
+    const borrador = this.borradorInfo()?.parte_diaria;
+
+    if (!estId || !fecha) {
+      this.toast.warning('Error de sesión', 'Recargue el formulario antes de enviar.');
       return;
     }
 
-    const header = this.headerForm.getRawValue();
-    if (!header.sin_movimiento) {
-      if (this.detallesArray.length === 0) {
-        this.toast.warning(
-          'Sin movimientos registrados',
-          'Agregue al menos un movimiento o active la opción "Sin Movimiento (S/M)".'
-        );
-        return;
-      }
-      if (this.detallesArray.invalid) {
-        this.detallesArray.markAllAsTouched();
-        this.toast.warning(
-          'Campos incompletos en movimientos',
-          'Revise las tarjetas marcadas en rojo antes de guardar.'
-        );
-        return;
-      }
+    if (!this.hasRespaldoReady()) {
+      this.toast.warning(
+        'Foto o PDF obligatorio',
+        'Debes adjuntar la foto o PDF del formulario físico para realizar el envío.'
+      );
+      return;
+    }
+
+    if (!this.declaracionVeracidad()) {
+      this.toast.warning(
+        'Confirmación requerida',
+        'Marca la casilla confirmando que la información registrada es verídica y real.'
+      );
+      return;
     }
 
     this.submitting.set(true);
-    const detalles = header.sin_movimiento
-      ? []
-      : (this.detallesArray.getRawValue() as ParteDiariaDetalleCreate[]);
+    const file = this.selectedFile();
 
-    this.partesSrv
-      .crear({
-        id_establecimiento: Number(header.id_establecimiento),
-        fecha: header.fecha,
-        sin_movimiento: header.sin_movimiento,
-        observaciones: header.observaciones || null,
-        detalles,
-      })
-      .subscribe({
-        next: (created) => {
-          this.clearDraft();
-          const file = this.selectedFile();
-          if (file) {
-            this.uploadRespaldoForParte(created, file);
-          } else {
-            this.submitting.set(false);
-            this.toast.success(
-              'Parte Diaria registrada',
-              'Puede adjuntar el respaldo físico ahora o desde el historial.'
-            );
-            this.router.navigate(['/partes-diarias/resumen'], {
-              queryParams: {
-                establecimiento_id: created.id_establecimiento,
-                fecha: created.fecha,
-              },
-            });
+    const enviar$ = (version?: number) =>
+      this.partesSrv.enviarBorrador(Number(estId), {
+        fecha,
+        ...(version !== undefined ? { version_esperada: version } : {}),
+        autocompletar_permanecen: true,
+        requerir_respaldo: true,
+      });
+
+    // Si aún no hay borrador en BD (ej. día Sin Movimiento directo), crearlo vía PATCH antes de subir respaldo
+    const ensureBorrador$ = borrador
+      ? this.partesSrv.obtenerBorrador(Number(estId), fecha)
+      : this.partesSrv.actualizarBorrador(
+          Number(estId),
+          {
+            sin_movimiento: this.headerForm.controls.sin_movimiento.value,
+            observaciones: this.headerForm.controls.observaciones.value || null,
+          },
+          fecha
+        );
+
+    ensureBorrador$
+      .pipe(
+        switchMap((bRes) => {
+          const pd = bRes.parte_diaria;
+          if (!pd) {
+            throw new Error('No se pudo inicializar el borrador en el servidor.');
           }
-        },
-        error: (err: HttpErrorResponse) => {
-          this.submitting.set(false);
-          this.toast.fromHttpError(err, 'No se pudo registrar la Parte Diaria');
-        },
+          if (file) {
+            this.uploadingRespaldo.set(true);
+            return this.partesSrv.subirRespaldo(pd.id, file).pipe(
+              switchMap((updatedWithRespaldo) => {
+                this.uploadingRespaldo.set(false);
+                return enviar$(updatedWithRespaldo.version ?? pd.version);
+              })
+            );
+          }
+          return enviar$(pd.version);
+        })
+      )
+      .subscribe({
+        next: (sent) => this.onSentSuccess(sent),
+        error: (err: HttpErrorResponse) => this.onSentError(err),
       });
   }
 
-  uploadRespaldoForParte(parte: ParteDiaria, file: File): void {
-    this.uploadingRespaldo.set(true);
-    this.partesSrv.subirRespaldo(parte.id, file).subscribe({
-      next: () => {
-        this.submitting.set(false);
-        this.uploadingRespaldo.set(false);
-        this.createdPartePendingRespaldo.set(null);
-        this.toast.success(
-          'Parte Diaria y respaldo guardados',
-          'El archivo físico fue sellado criptográficamente (SHA-256 / HMAC).'
-        );
-        this.router.navigate(['/partes-diarias/resumen'], {
-          queryParams: {
-            establecimiento_id: parte.id_establecimiento,
-            fecha: parte.fecha,
-          },
-        });
-      },
-      error: (err: HttpErrorResponse) => {
-        this.submitting.set(false);
-        this.uploadingRespaldo.set(false);
-        this.createdPartePendingRespaldo.set(parte);
-        this.toast.fromHttpError(
-          err,
-          'La Parte Diaria se creó, pero no se pudo subir el respaldo'
-        );
+  private onSentSuccess(sent: ParteDiaria): void {
+    this.submitting.set(false);
+    this.uploadingRespaldo.set(false);
+    this.toast.success(
+      'Parte Diaria enviada',
+      'Tu registro y el respaldo físico se sellaron correctamente.'
+    );
+    this.router.navigate(['/partes-diarias/resumen'], {
+      queryParams: {
+        establecimiento_id: sent.id_establecimiento,
+        fecha: sent.fecha,
       },
     });
+  }
+
+  private onSentError(err: HttpErrorResponse): void {
+    this.submitting.set(false);
+    this.uploadingRespaldo.set(false);
+    if (err.status === 409 && err.error?.error === 'VERSION_CONFLICT') {
+      this.toast.warning(
+        'Cambios de otro turno detectados',
+        'Actualizamos la vista con los últimos movimientos. Revisa y vuelve a enviar.'
+      );
+      this.syncBorradorBackend();
+      return;
+    }
+    this.toast.fromHttpError(err, 'No se pudo enviar la Parte Diaria');
   }
 
   retryUploadRespaldo(): void {
     const parte = this.createdPartePendingRespaldo() ?? this.existingParte();
     const file = this.selectedFile();
-    if (!parte || !file) {
-      this.toast.warning('Seleccione un archivo', 'Adjunte una imagen o PDF válido.');
-      return;
-    }
-    this.uploadRespaldoForParte(parte, file);
+    if (!parte || !file) return;
+    this.uploadingRespaldo.set(true);
+    this.partesSrv.subirRespaldo(parte.id, file).subscribe({
+      next: (res) => {
+        this.uploadingRespaldo.set(false);
+        this.onSentSuccess(res);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.uploadingRespaldo.set(false);
+        this.toast.fromHttpError(err, 'No se pudo subir el respaldo');
+      },
+    });
   }
 
-  // --- Alta rápida de Nacionalidad / Profesión ---
   saveQuickCatalog(): void {
     const mode = this.quickModal();
     if (!mode) return;
 
     if (mode === 'nacionalidad') {
       if (!this.quickNacNombre.trim() || this.quickNacCodigo.trim().length < 2) {
-        this.toast.warning('Datos inválidos', 'Ingrese nombre y código ISO (2 a 4 letras).');
+        this.toast.warning('Datos inválidos', 'Ingresa el país y código (2 a 4 letras).');
         return;
       }
       this.quickSaving.set(true);
@@ -476,7 +1013,8 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
             this.quickNacNombre = '';
             this.quickNacCodigo = '';
             this.quickModal.set(null);
-            this.toast.success('Nacionalidad agregada', `${created.nacionalidad} (${created.codificacion})`);
+            this.onNacionalidadSelected(created.id);
+            this.toast.success('Nacionalidad agregada', created.nacionalidad);
           },
           error: (err: HttpErrorResponse) => {
             this.quickSaving.set(false);
@@ -485,7 +1023,7 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
         });
     } else {
       if (!this.quickProfNombre.trim()) {
-        this.toast.warning('Dato requerido', 'Ingrese el nombre de la profesión.');
+        this.toast.warning('Dato requerido', 'Ingresa el nombre de la profesión.');
         return;
       }
       this.quickSaving.set(true);
@@ -494,6 +1032,7 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
           this.quickSaving.set(false);
           this.quickProfNombre = '';
           this.quickModal.set(null);
+          this.onProfesionSelected(created.id);
           this.toast.success('Profesión agregada', created.profesion);
         },
         error: (err: HttpErrorResponse) => {
@@ -501,64 +1040,6 @@ export class ParteDiariaFormComponent implements OnInit, OnDestroy {
           this.toast.fromHttpError(err, 'No se pudo agregar la profesión');
         },
       });
-    }
-  }
-
-  // --- Borrador efímero en sessionStorage (ISO 27001 / PISI) ---
-  private getDraftKey(): string | null {
-    const est = this.headerForm.controls.id_establecimiento.value;
-    const fecha = this.headerForm.controls.fecha.value;
-    return est && fecha ? `sidh_draft_${est}_${fecha}` : null;
-  }
-
-  private saveDraft(): void {
-    const key = this.getDraftKey();
-    if (!key) return;
-    try {
-      const data = {
-        sin_movimiento: this.headerForm.controls.sin_movimiento.value,
-        observaciones: this.headerForm.controls.observaciones.value,
-        detalles: this.detallesArray.getRawValue(),
-      };
-      sessionStorage.setItem(key, JSON.stringify(data));
-    } catch {
-      // noop
-    }
-  }
-
-  private tryRestoreDraft(): void {
-    const key = this.getDraftKey();
-    if (!key || this.detallesArray.length > 0) return;
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        sin_movimiento?: boolean;
-        observaciones?: string;
-        detalles?: ParteDiariaDetalleCreate[];
-      };
-      this.headerForm.patchValue(
-        {
-          sin_movimiento: Boolean(parsed.sin_movimiento),
-          observaciones: parsed.observaciones ?? '',
-        },
-        { emitEvent: false }
-      );
-      if (parsed.detalles?.length) {
-        parsed.detalles.forEach((d) => this.addMovimiento(d.tipo_movimiento, d));
-      }
-    } catch {
-      // noop
-    }
-  }
-
-  private clearDraft(): void {
-    const key = this.getDraftKey();
-    if (!key) return;
-    try {
-      sessionStorage.removeItem(key);
-    } catch {
-      // noop
     }
   }
 }

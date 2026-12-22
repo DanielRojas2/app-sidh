@@ -11,6 +11,27 @@ export function getTodayLaPazISO(): string {
   return formatter.format(new Date()); // YYYY-MM-DD
 }
 
+export function getYesterdayLaPazISO(): string {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/La_Paz',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return formatter.format(yesterday);
+}
+
+export function getCurrentHourLaPaz(): number {
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/La_Paz',
+    hour: '2-digit',
+    hour12: false,
+  });
+  return Number(formatter.format(new Date()));
+}
+
 export function formatFechaBo(isoDate: string | null | undefined): string {
   if (!isoDate) return '—';
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);

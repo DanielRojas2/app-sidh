@@ -32,85 +32,77 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
   template: `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Establecimientos Departamentales</h1>
-        <p class="page-subtitle">Información completa para auditoría y actualización de establecimientos registrados.</p>
-      </div>
-      <div class="flex-wrap">
-        <button type="button" class="btn btn-sm" [class.btn-primary]="!filtro()" [class.btn-secondary]="!!filtro()" (click)="filtrar(undefined)">Todos</button>
-        <button type="button" class="btn btn-sm" [class.btn-primary]="filtro() === 'APROBADO'" [class.btn-secondary]="filtro() !== 'APROBADO'" (click)="filtrar('APROBADO')">Aprobados</button>
-        <button type="button" class="btn btn-sm" [class.btn-primary]="filtro() === 'PENDIENTE'" [class.btn-secondary]="filtro() !== 'PENDIENTE'" (click)="filtrar('PENDIENTE')">Pendientes</button>
-        <button type="button" class="btn btn-sm" [class.btn-primary]="filtro() === 'RECHAZADO'" [class.btn-secondary]="filtro() !== 'RECHAZADO'" (click)="filtrar('RECHAZADO')">Rechazados</button>
+        <h1 class="page-title">Establecimientos</h1>
+        <p class="page-subtitle">Auditoría y actualización de establecimientos registrados en Oruro.</p>
       </div>
     </div>
 
-    <section class="card mb-2" style="padding: 0.9rem 1.1rem;">
-      <input
-        type="search"
-        class="form-control"
-        style="min-height: 40px;"
-        [ngModel]="searchTerm()"
-        (ngModelChange)="searchTerm.set($event)"
-        placeholder="Buscar por nombre, dirección, contacto o ID..."
-      />
-    </section>
+    <!-- Panel unificado moderno (toolbar + tabla sin cajas anidadas ni scroll horizontal) -->
+    <section class="data-panel">
+      <div class="data-toolbar">
+        <div class="segmented-tabs" role="tablist" aria-label="Filtrar por estado">
+          <button type="button" [class.active]="!filtro()" (click)="filtrar(undefined)">Todos</button>
+          <button type="button" [class.active]="filtro() === 'APROBADO'" (click)="filtrar('APROBADO')">Aprobados</button>
+          <button type="button" [class.active]="filtro() === 'PENDIENTE'" (click)="filtrar('PENDIENTE')">Pendientes</button>
+          <button type="button" [class.active]="filtro() === 'RECHAZADO'" (click)="filtrar('RECHAZADO')">Rechazados</button>
+        </div>
 
-    <section class="card">
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input
+            type="search"
+            [ngModel]="searchTerm()"
+            (ngModelChange)="searchTerm.set($event)"
+            placeholder="Buscar establecimiento, dirección o contacto..."
+          />
+        </div>
+      </div>
+
       @if (loading()) {
-        <p class="text-secondary">Cargando establecimientos...</p>
+        <div class="panel-empty">Cargando establecimientos...</div>
       } @else if (filteredItems().length === 0) {
-        <p class="text-secondary" style="margin: 0;">No existen establecimientos para el criterio seleccionado.</p>
+        <div class="panel-empty">No se encontraron establecimientos para este filtro.</div>
       } @else {
         <div class="table-wrap">
           <table class="sidh-table">
             <thead>
               <tr>
-                <th>ID</th>
                 <th>Establecimiento</th>
                 <th>Tipo y Categoría</th>
-                <th>Dirección y Ubicación</th>
-                <th>Contacto</th>
-                <th>Registro / Aprobación</th>
+                <th>Dirección y Contacto</th>
                 <th>Estado</th>
-                <th>Acciones</th>
+                <th style="text-align: right;">Acciones</th>
               </tr>
             </thead>
             <tbody>
               @for (est of filteredItems(); track est.id) {
-                <tr>
-                  <td>#{{ est.id }}</td>
+                <tr class="clickable-row" (click)="openInspector(est)">
                   <td>
-                    <strong>{{ est.nombre }}</strong>
-                    <div class="text-muted" style="font-size: 0.76rem;">
-                      Gerente ID: #{{ est.id_gerentepropietario }} · {{ countDependientes(est.id) }} dep.
+                    <div class="cell-primary">{{ est.nombre }}</div>
+                    <div class="cell-sub">
+                      @if (est.gerente) {
+                        {{ est.gerente.nombres }} {{ est.gerente.ap_paterno }}
+                      } @else {
+                        Propietario #{{ est.id_gerentepropietario }}
+                      }
+                      · {{ countDependientes(est.id) }} dep.
                     </div>
                   </td>
                   <td>
-                    <div>{{ getTipoNombre(est.id_tipoestablecimiento) }}</div>
-                    <small class="text-muted">{{ getCatNombre(est.id_categoria) }}</small>
+                    <div class="cell-primary">{{ getTipoNombre(est.id_tipoestablecimiento) }}</div>
+                    <div class="cell-sub">{{ getCatNombre(est.id_categoria) }}</div>
                   </td>
                   <td>
-                    <div>{{ est.direccion }}</div>
-                    @if (est.coordenadas) {
-                      <small class="text-muted" style="font-family: monospace;">{{ est.coordenadas }}</small>
-                    }
-                  </td>
-                  <td>{{ est.contacto }}</td>
-                  <td>
-                    <div>Reg: {{ est.creado_en | fechaBo }}</div>
-                    @if (est.aprobado_en) {
-                      <small class="text-muted">Apr: {{ est.aprobado_en | fechaBo }}</small>
-                    }
+                    <div class="cell-primary">{{ est.direccion }}</div>
+                    <div class="cell-sub">Tel: {{ est.contacto }}</div>
                   </td>
                   <td><app-status-badge [status]="est.estado" /></td>
-                  <td>
-                    <div class="flex-wrap">
-                      <button type="button" class="btn btn-secondary btn-sm" (click)="openDetail(est, false)">
-                        Auditar
-                      </button>
-                      <button type="button" class="btn btn-soft btn-sm" (click)="openDetail(est, true)">
-                        Editar
-                      </button>
-                    </div>
+                  <td style="text-align: right;" (click)="$event.stopPropagation()">
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="openInspector(est)">
+                      Auditar / Editar
+                    </button>
                   </td>
                 </tr>
               }
@@ -120,64 +112,40 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
       }
     </section>
 
-    <!-- Modal de Detalle Completo / Auditoría y Edición -->
+    <!-- Panel Lateral Deslizable (Slide-Over Inspector) -->
     @if (selectedEst(); as est) {
-      <div class="audit-backdrop" role="dialog" aria-modal="true" (click)="closeDetail()">
-        <div class="audit-modal" (click)="$event.stopPropagation()">
-          <header class="audit-header">
+      <div class="drawer-overlay" role="dialog" aria-modal="true" (click)="closeInspector()">
+        <aside class="inspector-drawer" (click)="$event.stopPropagation()">
+          <header class="inspector-header">
             <div>
-              <h3>{{ editMode() ? 'Actualizar Establecimiento' : 'Ficha de Auditoría — Establecimiento' }}</h3>
-              <span class="text-muted" style="font-size: 0.8rem;">Registro #{{ est.id }} · Gerente Propietario #{{ est.id_gerentepropietario }}</span>
+              <div class="flex-wrap" style="gap: 0.5rem;">
+                <h3>{{ est.nombre }}</h3>
+                <app-status-badge [status]="est.estado" />
+              </div>
+              <span class="cell-sub">ID #{{ est.id }} · Registrado {{ est.creado_en | fechaBo }}</span>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="closeDetail()" aria-label="Cerrar">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="closeInspector()" aria-label="Cerrar panel">✕</button>
           </header>
 
-          <div class="audit-body">
-            @if (!editMode()) {
-              <div class="detail-grid">
-                <div><span>Nombre</span><strong>{{ est.nombre }}</strong></div>
-                <div><span>Estado</span><app-status-badge [status]="est.estado" /></div>
-                <div><span>Tipo</span><strong>{{ getTipoNombre(est.id_tipoestablecimiento) }}</strong></div>
-                <div><span>Categoría</span><strong>{{ getCatNombre(est.id_categoria) }}</strong></div>
-                <div class="span-2"><span>Dirección</span><strong>{{ est.direccion }}</strong></div>
-                <div><span>Teléfono / Contacto</span><strong>{{ est.contacto }}</strong></div>
-                <div><span>Ubicación</span><strong style="font-family: monospace;">{{ est.coordenadas || 'No registrada' }}</strong></div>
-                <div><span>Fecha de registro</span><strong>{{ est.creado_en | fechaBo }}</strong></div>
-                <div><span>Fecha de aprobación</span><strong>{{ est.aprobado_en ? (est.aprobado_en | fechaBo) : '—' }}</strong></div>
-                @if (est.observacion_revision) {
-                  <div class="span-2"><span>Observación de revisión</span><strong>{{ est.observacion_revision }}</strong></div>
-                }
-              </div>
+          <!-- Pestañas internas del inspector -->
+          <div class="inspector-tabs">
+            <button type="button" [class.active]="activeTab() === 'establecimiento'" (click)="activeTab.set('establecimiento')">
+              Establecimiento
+            </button>
+            <button type="button" [class.active]="activeTab() === 'propietario'" (click)="activeTab.set('propietario')">
+              Propietario
+            </button>
+            <button type="button" [class.active]="activeTab() === 'dependientes'" (click)="activeTab.set('dependientes')">
+              Dependientes ({{ getDependientes(est.id).length }})
+            </button>
+          </div>
 
-              <div class="mt-2">
-                <h4 style="margin: 0 0 0.5rem; font-size: 0.88rem; color: var(--sidh-primary);">
-                  Dependientes asociados ({{ getDependientes(est.id).length }})
-                </h4>
-                @if (getDependientes(est.id).length === 0) {
-                  <p class="text-muted" style="margin: 0; font-size: 0.84rem;">No hay dependientes asignados a este establecimiento.</p>
-                } @else {
-                  <div class="dep-list">
-                    @for (d of getDependientes(est.id); track d.id) {
-                      <div class="dep-item">
-                        <div>
-                          <strong>{{ d.nombres }} {{ d.ap_paterno }} {{ d.ap_materno }}</strong>
-                          <div class="text-muted" style="font-size: 0.78rem;">CI: {{ d.ci }} · Cel: {{ d.celular }} · {{ d.correo }}</div>
-                        </div>
-                        <app-status-badge [status]="d.estado ?? 'ACTIVO'" />
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-
-              <footer class="audit-footer">
-                <button type="button" class="btn btn-secondary btn-sm" (click)="closeDetail()">Cerrar</button>
-                <button type="button" class="btn btn-primary btn-sm" (click)="startEdit(est)">Actualizar Información</button>
-              </footer>
-            } @else {
+          <div class="inspector-body">
+            <!-- TAB 1: ESTABLECIMIENTO (editable en el lugar) -->
+            @if (activeTab() === 'establecimiento') {
               <form [formGroup]="editForm" (ngSubmit)="saveEdit()" novalidate>
                 <div class="form-group">
-                  <label class="form-label">Nombre <span class="req">*</span></label>
+                  <label class="form-label">Nombre del Establecimiento <span class="req">*</span></label>
                   <input type="text" class="form-control" formControlName="nombre" />
                 </div>
 
@@ -207,30 +175,90 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
 
                 <div class="grid-2">
                   <div class="form-group">
-                    <label class="form-label">Contacto <span class="req">*</span></label>
+                    <label class="form-label">Teléfono / Contacto <span class="req">*</span></label>
                     <input type="text" class="form-control" formControlName="contacto" />
                   </div>
                   <div class="form-group">
                     <label class="form-label">Ubicación</label>
                     <div style="display: flex; gap: 0.4rem;">
                       <input type="text" class="form-control" formControlName="coordenadas" placeholder="-17.9698,-67.1145" />
-                      <button type="button" class="btn btn-soft btn-sm" (click)="mapOpen.set(true)" title="Seleccionar en mapa">
-                        Mapa
+                      <button type="button" class="btn btn-soft btn-sm" (click)="mapOpen.set(true)" title="Abrir mapa">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                       </button>
                     </div>
                   </div>
                 </div>
 
-                <footer class="audit-footer">
-                  <button type="button" class="btn btn-secondary btn-sm" (click)="editMode.set(false)">Cancelar</button>
+                <div class="meta-strip">
+                  <div><span>Registro</span><strong>{{ est.creado_en | fechaBo }}</strong></div>
+                  <div><span>Aprobación</span><strong>{{ est.aprobado_en ? (est.aprobado_en | fechaBo) : 'Pendiente' }}</strong></div>
+                  @if (est.observacion_revision) {
+                    <div class="span-2"><span>Observación de revisión</span><strong>{{ est.observacion_revision }}</strong></div>
+                  }
+                </div>
+
+                <div class="inspector-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="closeInspector()">Cancelar</button>
                   <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">
                     {{ saving() ? 'Guardando...' : 'Guardar Cambios' }}
                   </button>
-                </footer>
+                </div>
               </form>
             }
+
+            <!-- TAB 2: PROPIETARIO / GERENTE -->
+            @if (activeTab() === 'propietario') {
+              @if (est.gerente; as g) {
+                <div class="meta-strip">
+                  <div class="span-2"><span>Nombre completo</span><strong>{{ g.nombres }} {{ g.ap_paterno }} {{ g.ap_materno }}</strong></div>
+                  <div><span>Cédula de Identidad</span><strong>{{ g.ci }}</strong></div>
+                  <div><span>Celular</span><strong>{{ g.celular }}</strong></div>
+                  <div class="span-2"><span>Correo electrónico</span><strong>{{ g.correo }}</strong></div>
+                </div>
+              } @else {
+                <div class="meta-strip mb-2">
+                  <div><span>ID Gerente Propietario</span><strong>#{{ est.id_gerentepropietario }}</strong></div>
+                  <div><span>Estado Establecimiento</span><strong>{{ est.estado }}</strong></div>
+                </div>
+                <div class="alert alert-info">
+                  <span>
+                    El endpoint actual <code>GET /api/v1/establecimientos</code> del backend solo devuelve <code>id_gerentepropietario</code> sin los datos personales del propietario (nombres, CI, celular, correo). En cuanto el backend incluya el objeto <code>gerente</code> en la respuesta, aparecerá automáticamente completo aquí.
+                  </span>
+                </div>
+              }
+            }
+
+            <!-- TAB 3: DEPENDIENTES -->
+            @if (activeTab() === 'dependientes') {
+              @if (getDependientes(est.id).length === 0) {
+                <div class="panel-empty" style="padding: 1.5rem 0;">
+                  Este establecimiento aún no tiene dependientes registrados.
+                </div>
+              } @else {
+                <div class="dep-stack">
+                  @for (d of getDependientes(est.id); track d.id) {
+                    <div class="dep-card">
+                      <div>
+                        <div class="cell-primary">{{ d.nombres }} {{ d.ap_paterno }} {{ d.ap_materno }}</div>
+                        <div class="cell-sub">CI: {{ d.ci }} · Cel: {{ d.celular }} · {{ d.correo }}</div>
+                      </div>
+                      <div class="flex-wrap" style="gap: 0.4rem;">
+                        <app-status-badge [status]="d.estado ?? 'ACTIVO'" />
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          (click)="toggleDependiente(d)"
+                        >
+                          {{ (d.estado ?? 'ACTIVO') === 'ACTIVO' ? 'Suspender' : 'Activar' }}
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
           </div>
-        </div>
+        </aside>
       </div>
     }
 
@@ -245,79 +273,127 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
   `,
   styles: [
     `
-      .audit-backdrop {
+      .panel-empty {
+        padding: 2.25rem 1.25rem;
+        text-align: center;
+        color: var(--sidh-text-muted);
+        font-size: 0.88rem;
+      }
+      .clickable-row {
+        cursor: pointer;
+      }
+      .cell-primary {
+        font-weight: 600;
+        color: var(--sidh-text);
+        line-height: 1.3;
+      }
+      .cell-sub {
+        font-size: 0.76rem;
+        color: var(--sidh-text-muted);
+        margin-top: 0.1rem;
+      }
+      .drawer-overlay {
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.58);
+        background: rgba(15, 23, 42, 0.45);
         backdrop-filter: blur(2px);
         z-index: 9000;
-        display: grid;
-        place-items: center;
-        padding: 1rem;
+        display: flex;
+        justify-content: flex-end;
       }
-      .audit-modal {
+      .inspector-drawer {
+        width: min(520px, 100vw);
+        height: 100dvh;
         background: var(--sidh-surface);
-        border-radius: var(--radius-lg);
-        width: min(640px, 100%);
-        max-height: 90dvh;
+        box-shadow: var(--shadow-lg);
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        box-shadow: var(--shadow-lg);
+        animation: slide-in 180ms ease-out;
       }
-      .audit-header {
+      @keyframes slide-in {
+        from { transform: translateX(24px); opacity: 0.6; }
+        to { transform: translateX(0); opacity: 1; }
+      }
+      .inspector-header {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
         gap: 0.75rem;
         padding: 1rem 1.25rem;
         border-bottom: 1px solid var(--sidh-border);
-        h3 { margin: 0; font-size: 1.08rem; color: var(--sidh-primary); }
+        h3 { margin: 0; font-size: 1.05rem; color: var(--sidh-text); }
       }
-      .audit-body {
-        padding: 1.15rem 1.25rem;
+      .inspector-tabs {
+        display: flex;
+        gap: 0.25rem;
+        padding: 0 1.25rem;
+        border-bottom: 1px solid var(--sidh-border);
+        background: var(--sidh-surface-subtle);
+
+        button {
+          border: none;
+          background: transparent;
+          padding: 0.65rem 0.85rem;
+          font-family: var(--font-body);
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: var(--sidh-text-muted);
+          border-bottom: 2px solid transparent;
+          cursor: pointer;
+          transition: all var(--transition-fast);
+
+          &:hover { color: var(--sidh-text); }
+          &.active {
+            color: var(--sidh-primary);
+            border-bottom-color: var(--sidh-primary);
+          }
+        }
+      }
+      .inspector-body {
+        flex: 1;
         overflow-y: auto;
+        padding: 1.15rem 1.25rem;
       }
-      .detail-grid {
+      .meta-strip {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.75rem;
-        background: var(--sidh-surface-muted);
+        gap: 0.65rem;
+        padding: 0.8rem 0.95rem;
+        background: var(--sidh-surface-subtle);
         border: 1px solid var(--sidh-border);
         border-radius: var(--radius-md);
-        padding: 0.9rem 1rem;
 
         > div {
           display: flex;
           flex-direction: column;
-          gap: 0.15rem;
           &.span-2 { grid-column: span 2; }
-          span { font-size: 0.74rem; color: var(--sidh-text-muted); }
-          strong { font-size: 0.88rem; color: var(--sidh-text); }
+          span { font-size: 0.72rem; color: var(--sidh-text-muted); }
+          strong { font-size: 0.84rem; color: var(--sidh-text); }
         }
       }
-      .dep-list {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-      }
-      .dep-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        padding: 0.65rem 0.85rem;
-        border: 1px solid var(--sidh-border);
-        border-radius: var(--radius-sm);
-        font-size: 0.86rem;
-      }
-      .audit-footer {
+      .inspector-actions {
         display: flex;
         justify-content: flex-end;
         gap: 0.5rem;
-        margin-top: 1.1rem;
+        margin-top: 1.15rem;
         padding-top: 0.85rem;
         border-top: 1px solid var(--sidh-border);
+      }
+      .dep-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+      .dep-card {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.75rem 0.9rem;
+        border: 1px solid var(--sidh-border);
+        border-radius: var(--radius-md);
       }
     `,
   ],
@@ -336,7 +412,7 @@ export class AdminEstablecimientosComponent implements OnInit {
   readonly loading = signal(false);
 
   readonly selectedEst = signal<Establecimiento | null>(null);
-  readonly editMode = signal(false);
+  readonly activeTab = signal<'establecimiento' | 'propietario' | 'dependientes'>('establecimiento');
   readonly saving = signal(false);
   readonly mapOpen = signal(false);
   readonly selectedTipoId = signal<number | null>(null);
@@ -373,7 +449,7 @@ export class AdminEstablecimientosComponent implements OnInit {
   ngOnInit(): void {
     this.catalogos.loadTiposEstablecimiento().subscribe();
     this.catalogos.loadCategorias().subscribe();
-    this.depSrv.listar().subscribe({ next: (list) => this.dependientes.set(list) });
+    this.cargarDependientes();
     this.cargar();
 
     this.editForm.controls.id_tipoestablecimiento.valueChanges.subscribe((val) => {
@@ -405,6 +481,10 @@ export class AdminEstablecimientosComponent implements OnInit {
     });
   }
 
+  cargarDependientes(): void {
+    this.depSrv.listar().subscribe({ next: (list) => this.dependientes.set(list) });
+  }
+
   getTipoNombre(id: number): string {
     const t = this.catalogos.tiposEstablecimiento().find((x) => x.id === id);
     return t ? getTipoEstablecimientoLabel(t) : `Tipo #${id}`;
@@ -423,16 +503,9 @@ export class AdminEstablecimientosComponent implements OnInit {
     return this.getDependientes(estId).length;
   }
 
-  openDetail(est: Establecimiento, edit: boolean): void {
+  openInspector(est: Establecimiento): void {
     this.selectedEst.set(est);
-    if (edit) {
-      this.startEdit(est);
-    } else {
-      this.editMode.set(false);
-    }
-  }
-
-  startEdit(est: Establecimiento): void {
+    this.activeTab.set('establecimiento');
     this.selectedTipoId.set(est.id_tipoestablecimiento);
     this.editForm.patchValue({
       nombre: est.nombre,
@@ -442,12 +515,15 @@ export class AdminEstablecimientosComponent implements OnInit {
       id_tipoestablecimiento: est.id_tipoestablecimiento,
       id_categoria: est.id_categoria,
     });
-    this.editMode.set(true);
+
+    // Consultar detalle individual por si el backend devuelve campos adicionales
+    this.srv.obtenerPorId(est.id).subscribe({
+      next: (full) => this.selectedEst.set(full),
+    });
   }
 
-  closeDetail(): void {
+  closeInspector(): void {
     this.selectedEst.set(null);
-    this.editMode.set(false);
   }
 
   onMapSelected(coords: string): void {
@@ -477,7 +553,6 @@ export class AdminEstablecimientosComponent implements OnInit {
         next: (updated) => {
           this.saving.set(false);
           this.selectedEst.set(updated);
-          this.editMode.set(false);
           this.toast.success('Establecimiento actualizado', updated.nombre);
           this.cargar();
         },
@@ -486,5 +561,17 @@ export class AdminEstablecimientosComponent implements OnInit {
           this.toast.fromHttpError(err, 'No se pudo actualizar el establecimiento');
         },
       });
+  }
+
+  toggleDependiente(dep: Dependiente): void {
+    const nuevo = (dep.estado ?? 'ACTIVO') === 'ACTIVO' ? 'SUSPENDIDO' : 'ACTIVO';
+    this.depSrv.cambiarEstado(dep.id, nuevo).subscribe({
+      next: () => {
+        this.toast.success('Estado actualizado', `${dep.nombres} ahora está ${nuevo}.`);
+        this.cargarDependientes();
+      },
+      error: (err: HttpErrorResponse) =>
+        this.toast.fromHttpError(err, 'No se pudo cambiar el estado'),
+    });
   }
 }

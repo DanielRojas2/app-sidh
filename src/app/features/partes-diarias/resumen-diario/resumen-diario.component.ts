@@ -137,6 +137,7 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
                 <thead>
                   <tr>
                     <th>Hora</th>
+                    <th>Habitación</th>
                     <th>Nombre Completo</th>
                   </tr>
                 </thead>
@@ -144,6 +145,7 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
                   @for (d of res.salieron; track d.id) {
                     <tr>
                       <td>{{ d.hora_movimiento ?? '—' }}</td>
+                      <td>#{{ d.id_habitacionestablecimiento ?? '—' }}</td>
                       <td><strong>{{ d.nombre_completo }}</strong></td>
                     </tr>
                   }

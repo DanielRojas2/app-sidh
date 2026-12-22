@@ -14,39 +14,40 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
   template: `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Bandeja de Solicitudes</h1>
-        <p class="page-subtitle">Revisión y habilitación de establecimientos y cuentas de gerentes.</p>
-      </div>
-      <div class="flex-wrap">
-        @for (est of estados; track est) {
-          <button
-            type="button"
-            class="btn btn-sm"
-            [class.btn-primary]="estadoFiltro() === est"
-            [class.btn-secondary]="estadoFiltro() !== est"
-            (click)="cambiarFiltro(est)"
-          >
-            {{ est }}
-          </button>
-        }
+        <h1 class="page-title">Solicitudes</h1>
+        <p class="page-subtitle">Revisión y habilitación de establecimientos y gerentes.</p>
       </div>
     </div>
 
-    <section class="card">
+    <section class="data-panel">
+      <div class="data-toolbar">
+        <div class="segmented-tabs" role="tablist">
+          @for (est of estados; track est) {
+            <button
+              type="button"
+              [class.active]="estadoFiltro() === est"
+              (click)="cambiarFiltro(est)"
+            >
+              {{ est }}
+            </button>
+          }
+        </div>
+      </div>
+
       @if (loading()) {
-        <p class="text-secondary">Cargando solicitudes...</p>
+        <div style="padding: 2rem; text-align: center; color: var(--sidh-text-muted); font-size: 0.88rem;">Cargando solicitudes...</div>
       } @else if (solicitudes().length === 0) {
-        <p class="text-secondary" style="margin: 0;">No hay solicitudes en estado {{ estadoFiltro() }}.</p>
+        <div style="padding: 2rem; text-align: center; color: var(--sidh-text-muted); font-size: 0.88rem;">No hay solicitudes en estado {{ estadoFiltro() }}.</div>
       } @else {
         <div class="table-wrap">
           <table class="sidh-table">
             <thead>
               <tr>
                 <th>Establecimiento</th>
-                <th>Dirección / Contacto</th>
+                <th>Dirección y Contacto</th>
                 <th>Fecha Registro</th>
                 <th>Estado</th>
-                <th>Acciones</th>
+                <th style="text-align: right;">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -64,9 +65,9 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
                   </td>
                   <td>{{ item.creado_en | fechaBo }}</td>
                   <td><app-status-badge [status]="item.estado" /></td>
-                  <td>
+                  <td style="text-align: right;">
                     @if (item.estado === 'PENDIENTE') {
-                      <div class="flex-wrap">
+                      <div class="flex-wrap" style="justify-content: flex-end;">
                         <button type="button" class="btn btn-success btn-sm" (click)="openDecision(item, 'aprobar')">
                           Aprobar
                         </button>

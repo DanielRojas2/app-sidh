@@ -7,6 +7,8 @@ export type EstadoUsuario = 'PENDIENTE' | 'ACTIVO' | 'RECHAZADO' | 'SUSPENDIDO';
 export type EstadoEstablecimiento = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'SUSPENDIDO';
 export type EstadoCivil = 'SOLTERO' | 'CASADO' | 'DIVORCIADO' | 'VIUDO' | 'CONCUBINO';
 export type TipoMovimiento = 'LLEGO' | 'SALIO' | 'PERMANECE';
+export type EstadoHabitacion = 'LIBRE' | 'OCUPADA';
+export type EstadoParteDiaria = 'BORRADOR' | 'ENVIADA';
 
 // --- Errores API ---
 export interface ValidationFieldError {
@@ -138,6 +140,7 @@ export interface Establecimiento {
   id_categoria: number;
   id_tipoestablecimiento: number;
   id_gerentepropietario: number;
+  gerente?: GerenteInfo | null;
   estado: EstadoEstablecimiento;
   observacion_revision: string | null;
   aprobado_en: string | null;
@@ -163,30 +166,39 @@ export interface RevisionSolicitudRequest {
   observacion?: string | null;
 }
 
-// --- Habitaciones y Piezas ---
-export interface HabitacionBase {
-  id: number;
-  descripcion: string;
-  id_tipohabitacion: number;
-}
-
-export interface HabitacionBaseCreate {
-  descripcion: string;
-  id_tipohabitacion: number;
-}
-
+// --- Habitaciones y Piezas (con capacidad_maxima y estado en tiempo real) ---
 export interface HabitacionEstablecimientoCreate {
-  id_habitacion: number;
+  id_tipohabitacion: number;
   nro_pieza: string;
+  capacidad_maxima?: number;
+  descripcion?: string | null;
+}
+
+export interface HabitacionEstablecimientoLoteCreate {
+  id_tipohabitacion: number;
+  nros_pieza: string[];
+  capacidad_maxima?: number;
+  descripcion?: string | null;
+}
+
+export interface HabitacionEstablecimientoUpdate {
+  id_tipohabitacion?: number;
+  nro_pieza?: string;
+  capacidad_maxima?: number;
+  estado?: EstadoHabitacion;
   descripcion?: string | null;
 }
 
 export interface HabitacionEstablecimiento {
   id: number;
   id_establecimiento: number;
-  id_habitacion: number;
+  id_tipohabitacion: number;
   nro_pieza: string;
+  capacidad_maxima: number;
+  ocupantes_actuales: number;
+  estado: EstadoHabitacion;
   descripcion: string | null;
+  tipo_habitacion?: TipoHabitacion | null;
 }
 
 // --- Dependientes ---
@@ -235,6 +247,7 @@ export interface ParteDiariaDetalleCreate {
 export interface ParteDiariaDetalle extends ParteDiariaDetalleCreate {
   id: number;
   id_partediaria: number;
+  registrado_por?: number | null;
 }
 
 export interface ParteDiariaCreate {
@@ -242,6 +255,7 @@ export interface ParteDiariaCreate {
   fecha?: string | null;
   sin_movimiento: boolean;
   observaciones?: string | null;
+  autocompletar_permanecen?: boolean;
   detalles: ParteDiariaDetalleCreate[];
 }
 
@@ -249,6 +263,8 @@ export interface ParteDiaria {
   id: number;
   id_establecimiento: number;
   fecha: string;
+  estado?: EstadoParteDiaria;
+  version?: number;
   sin_movimiento: boolean;
   observaciones: string | null;
   respaldo: string | null;
@@ -262,6 +278,45 @@ export interface ParteDiaria {
   creado_en: string;
   actualizado_en: string;
   detalles: ParteDiariaDetalle[];
+}
+
+export interface HabitacionOcupadaInfo {
+  id: number;
+  id_habitacionestablecimiento?: number;
+  nro_pieza: string;
+  capacidad_maxima?: number;
+  ocupantes_actuales?: number;
+  estado?: EstadoHabitacion;
+  huespedes_actuales?: Array<{ nombre_completo: string; id_nacionalidad?: number | null }>;
+}
+
+export interface EstadoHabitacionesResponse {
+  id_establecimiento: number;
+  habitaciones_ocupadas: HabitacionOcupadaInfo[];
+  habitaciones_libres: HabitacionEstablecimiento[];
+}
+
+export interface BorradorParteDiariaResponse {
+  ventana_inicio: string;
+  ventana_fin: string;
+  plazo_limite_envio: string;
+  en_plazo: boolean;
+  segundos_restantes: number;
+  desde_cache: boolean;
+  parte_diaria: ParteDiaria | null;
+}
+
+export interface BorradorUpdateRequest {
+  sin_movimiento?: boolean;
+  observaciones?: string | null;
+  version_esperada?: number;
+}
+
+export interface BorradorEnviarRequest {
+  fecha?: string;
+  version_esperada?: number;
+  autocompletar_permanecen?: boolean;
+  requerir_respaldo?: boolean;
 }
 
 export interface ResumenDiario {

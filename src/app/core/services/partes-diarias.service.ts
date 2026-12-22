@@ -3,6 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  BorradorEnviarRequest,
+  BorradorParteDiariaResponse,
+  BorradorUpdateRequest,
+  EstadoHabitacionesResponse,
   ParteDiaria,
   ParteDiariaCreate,
   ParteDiariaDetalleCreate,
@@ -18,7 +22,8 @@ export interface ParteDiariaFiltros {
 
 /**
  * Construye un DTO de detalle estrictamente conforme a Anti-BOPLA (extra="forbid")
- * y a los campos permitidos por tipo_movimiento en API-SIDH.md.
+ * y a los campos requeridos por tipo_movimiento en API-SIDH.md:
+ * - SALIO ahora incluye obligatoriamente id_habitacionestablecimiento.
  */
 export function sanitizeDetalleForApi(
   raw: ParteDiariaDetalleCreate
@@ -34,6 +39,7 @@ export function sanitizeDetalleForApi(
     const out: ParteDiariaDetalleCreate = {
       tipo_movimiento: 'SALIO',
       nombre_completo: nombre,
+      id_habitacionestablecimiento: Number(raw.id_habitacionestablecimiento),
     };
     if (hora) out.hora_movimiento = hora;
     return out;
@@ -52,7 +58,7 @@ export function sanitizeDetalleForApi(
   const out: ParteDiariaDetalleCreate = {
     tipo_movimiento: 'LLEGO',
     nombre_completo: nombre,
-    nro_ci_pasaporte: raw.nro_ci_pasaporte?.trim() || null,
+    nro_ci_pasaporte: raw.nro_ci_pasaporte?.trim().toUpperCase() || null,
     edad: raw.edad !== null && raw.edad !== undefined ? Number(raw.edad) : null,
     estado_civil: raw.estado_civil ?? null,
     id_habitacionestablecimiento: Number(raw.id_habitacionestablecimiento),
@@ -77,6 +83,9 @@ export function buildParteDiariaPayload(dto: ParteDiariaCreate): ParteDiariaCrea
   }
   if (dto.observaciones?.trim()) {
     payload.observaciones = dto.observaciones.trim();
+  }
+  if (dto.autocompletar_permanecen !== undefined) {
+    payload.autocompletar_permanecen = dto.autocompletar_permanecen;
   }
   return payload;
 }
@@ -109,6 +118,86 @@ export class PartesDiariasService {
     return this.http.post<ParteDiaria>(this.baseUrl, payload);
   }
 
+  // --- Estado de Habitaciones ---
+  obtenerEstadoHabitaciones(establecimientoId: number): Observable<EstadoHabitacionesResponse> {
+    return this.http.get<EstadoHabitacionesResponse>(
+      `${this.baseUrl}/estado-habitaciones/${establecimientoId}`
+    );
+  }
+
+  // --- Flujo Colaborativo Multi-Turno (Borrador en Backend) ---
+  obtenerBorrador(
+    establecimientoId: number,
+    fecha?: string
+  ): Observable<BorradorParteDiariaResponse> {
+    let params = new HttpParams();
+    if (fecha) params = params.set('fecha', fecha);
+    return this.http.get<BorradorParteDiariaResponse>(
+      `${this.baseUrl}/borrador/${establecimientoId}`,
+      { params }
+    );
+  }
+
+  agregarMovimientoBorrador(
+    establecimientoId: number,
+    detalle: ParteDiariaDetalleCreate,
+    fecha?: string
+  ): Observable<BorradorParteDiariaResponse> {
+    let params = new HttpParams();
+    if (fecha) params = params.set('fecha', fecha);
+    const payload = sanitizeDetalleForApi(detalle);
+    return this.http.post<BorradorParteDiariaResponse>(
+      `${this.baseUrl}/borrador/${establecimientoId}/movimientos`,
+      payload,
+      { params }
+    );
+  }
+
+  eliminarMovimientoBorrador(
+    establecimientoId: number,
+    detalleId: number
+  ): Observable<BorradorParteDiariaResponse> {
+    return this.http.delete<BorradorParteDiariaResponse>(
+      `${this.baseUrl}/borrador/${establecimientoId}/movimientos/${detalleId}`
+    );
+  }
+
+  actualizarBorrador(
+    establecimientoId: number,
+    dto: BorradorUpdateRequest,
+    fecha?: string
+  ): Observable<BorradorParteDiariaResponse> {
+    let params = new HttpParams();
+    if (fecha) params = params.set('fecha', fecha);
+    const payload: BorradorUpdateRequest = {};
+    if (dto.sin_movimiento !== undefined) payload.sin_movimiento = dto.sin_movimiento;
+    if (dto.observaciones !== undefined) payload.observaciones = dto.observaciones?.trim() || null;
+    if (dto.version_esperada !== undefined) payload.version_esperada = dto.version_esperada;
+
+    return this.http.patch<BorradorParteDiariaResponse>(
+      `${this.baseUrl}/borrador/${establecimientoId}`,
+      payload,
+      { params }
+    );
+  }
+
+  enviarBorrador(
+    establecimientoId: number,
+    dto: BorradorEnviarRequest
+  ): Observable<ParteDiaria> {
+    const payload: BorradorEnviarRequest = {
+      ...(dto.fecha ? { fecha: dto.fecha } : {}),
+      ...(dto.version_esperada !== undefined ? { version_esperada: dto.version_esperada } : {}),
+      autocompletar_permanecen: dto.autocompletar_permanecen ?? true,
+      requerir_respaldo: dto.requerir_respaldo ?? true,
+    };
+    return this.http.post<ParteDiaria>(
+      `${this.baseUrl}/borrador/${establecimientoId}/enviar`,
+      payload
+    );
+  }
+
+  // --- Respaldo y Resumen ---
   subirRespaldo(parteId: number, file: File): Observable<ParteDiaria> {
     const formData = new FormData();
     formData.append('file', file, file.name);

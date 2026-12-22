@@ -250,6 +250,16 @@ Permite a un gerente o propietario solicitar acceso al sistema enviando sus dato
     "id_categoria": 1,
     "id_tipoestablecimiento": 1,
     "id_gerentepropietario": 1,
+    "gerente": {
+      "id": 1,
+      "id_usuario": 2,
+      "nombres": "Luis",
+      "ap_paterno": "Morales",
+      "ap_materno": "Velez",
+      "ci": "3456789",
+      "celular": "75423974",
+      "correo": "luis.morales@hotel.bo"
+    },
     "estado": "PENDIENTE",
     "observacion_revision": null,
     "aprobado_en": null,
@@ -284,17 +294,50 @@ Rechaza la solicitud (`RECHAZADO`) y marca al usuario pendiente como `RECHAZADO`
 - `POST /api/v1/establecimientos/solicitar-adicional` (`GERENTE_PROPIETARIO`): permite a un gerente ya activo solicitar el alta de un segundo establecimiento (entra en estado `PENDIENTE` para aprobación del `ADMIN`).
 
 #### Habitaciones y Piezas (`/api/v1/habitaciones`)
-1. `GET /api/v1/habitaciones` (`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`): catálogo base de habitaciones.
-2. `POST /api/v1/habitaciones` (`ADMIN`, `GERENTE_PROPIETARIO`):
+Las habitaciones se vinculan **directamente** al catálogo `TipoHabitacion` (`Simple`, `Doble`, `Matrimonial`, `Triple`, `Cuádruple`, `Familiar`, `Múltiple`, `Suite`) con unicidad por `(id_establecimiento, nro_pieza)`. No requiere crear habitaciones intermedias.
+
+1. `POST /api/v1/habitaciones/establecimiento/{establecimiento_id}` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): registra **una** pieza en un establecimiento `APROBADO`, indicando `capacidad_maxima` (`1..50`, por defecto `1`). Inicia automáticamente en estado `LIBRE` con `ocupantes_actuales: 0`.
    ```json
-   { "descripcion": "Habitación matrimonial con baño privado", "id_tipohabitacion": 2 }
+   {
+     "id_tipohabitacion": 1,
+     "nro_pieza": "101",
+     "capacidad_maxima": 1,
+     "descripcion": "Primer piso, baño privado"
+   }
    ```
-3. `POST /api/v1/habitaciones/establecimiento/{establecimiento_id}` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): asigna una habitación al establecimiento (requiere establecimiento `APROBADO`).
+2. `POST /api/v1/habitaciones/establecimiento/{establecimiento_id}/lote` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): registra **múltiples piezas del mismo tipo y capacidad en un solo paso** (ideal para cargar ej. 3 simples `101`, `102`, `103` con capacidad `1`, o 3 dobles `201`, `202`, `203` con capacidad `2`).
    ```json
-   { "id_habitacion": 2, "nro_pieza": "16", "descripcion": "Segundo piso, vista a la calle" }
+   {
+     "id_tipohabitacion": 2,
+     "nros_pieza": ["201", "202", "203"],
+     "capacidad_maxima": 2,
+     "descripcion": "Segundo piso"
+   }
    ```
-   > El `id` devuelto por este endpoint es el `id_habitacionestablecimiento` requerido al registrar una Parte Diaria.
-4. `GET /api/v1/habitaciones/establecimiento/{establecimiento_id}` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): lista las piezas configuradas del establecimiento.
+   **Response `201 Created`:** arreglo de `HabitacionEstablecimientoResponse`, cada uno incluyendo `capacidad_maxima`, `ocupantes_actuales`, `estado` (`LIBRE` | `OCUPADA`) y el objeto anidado `tipo_habitacion`:
+   ```json
+   [
+     {
+       "id": 1,
+       "id_establecimiento": 1,
+       "id_tipohabitacion": 2,
+       "nro_pieza": "201",
+       "capacidad_maxima": 2,
+       "ocupantes_actuales": 0,
+       "estado": "LIBRE",
+       "descripcion": "Segundo piso",
+       "tipo_habitacion": {
+         "id": 2,
+         "tipo_habitacion": "Doble",
+         "descripcion": "Habitación para dos personas con camas individuales."
+       }
+     }
+   ]
+   ```
+   > El `id` de cada elemento devuelto es el `id_habitacionestablecimiento` requerido en los detalles de una Parte Diaria (`LLEGO`, `SALIO` y `PERMANECE`).
+3. `GET /api/v1/habitaciones/establecimiento/{establecimiento_id}?estado=OCUPADA` (`GERENTE_PROPIETARIO` dueño, `ADMIN`, `DEPENDIENTE` del establecimiento): lista las piezas configuradas ordenadas por `nro_pieza`, filtrable opcionalmente por `estado` (`LIBRE` o `OCUPADA`).
+4. `PATCH /api/v1/habitaciones/{habitacion_id}` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): actualiza `id_tipohabitacion`, `nro_pieza`, `capacidad_maxima`, `estado` o `descripcion`.
+5. `DELETE /api/v1/habitaciones/{habitacion_id}` (`GERENTE_PROPIETARIO` dueño, `ADMIN`): elimina la pieza (`204 No Content`; bloqueado si está `OCUPADA`).
 
 ---
 
@@ -373,7 +416,8 @@ Carga atómica de la Parte Diaria completa del día (con su lista de `detalles` 
     {
       "tipo_movimiento": "SALIO",
       "hora_movimiento": "09:00:00",
-      "nombre_completo": "Araceli Salome Chinche"
+      "nombre_completo": "Araceli Salome Chinche",
+      "id_habitacionestablecimiento": 1
     },
     {
       "tipo_movimiento": "PERMANECE",
@@ -399,7 +443,63 @@ Carga atómica de la Parte Diaria completa del día (con su lista de `detalles` 
 **Campos obligatorios por `tipo_movimiento`:**
 - `LLEGO`: `nombre_completo`, `nro_ci_pasaporte`, `edad`, `estado_civil`, `id_habitacionestablecimiento`, `id_nacionalidad`, `id_profesion` (`procedencia` y `hora_movimiento` opcionales).
 - `PERMANECE`: `nombre_completo`, `id_habitacionestablecimiento`, `id_nacionalidad`.
-- `SALIO`: `nombre_completo` (`hora_movimiento` opcional).
+- `SALIO`: `nombre_completo`, **`id_habitacionestablecimiento`** (`hora_movimiento` opcional).
+
+**Validación de capacidad y automatización al guardar (`POST /api/v1/partes-diarias`):**
+- Si se envía `"autocompletar_permanecen": true`, el backend genera automáticamente las filas `PERMANECE` para todos los huéspedes que seguían en el establecimiento según la última Parte Diaria y no fueron marcados en `SALIO`.
+- El backend valida que el total de ocupantes activos (`LLEGO` + `PERMANECE`) en cada habitación **no supere `capacidad_maxima`** (si excede devuelve `422 BUSINESS_RULE_VIOLATION`).
+- Al guardar, actualiza automáticamente el estado de cada habitación (`OCUPADA` / `LIBRE`) y su contador `ocupantes_actuales`.
+
+#### `GET /api/v1/partes-diarias/estado-habitaciones/{establecimiento_id}` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
+Devuelve las habitaciones actualmente **`OCUPADA`** (con la lista de `huespedes_actuales` dentro de cada pieza) y las habitaciones **`LIBRE`**, listo para que el frontend muestre de dónde pueden salir los huéspedes.
+
+#### `POST /api/v1/partes-diarias/previsualizar-movimientos/{establecimiento_id}` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
+Mientras el usuario registra salidas en el formulario, envía las salidas marcadas y el backend calcula automáticamente qué habitaciones siguen con permanencia, qué huéspedes pasan a `PERMANECE` y qué habitaciones quedan `LIBRE`:
+```json
+{
+  "salidas": [
+    { "id_habitacionestablecimiento": 2, "nombre_completo": "Maria Flores" }
+  ]
+}
+```
+**Response `200 OK`:**
+```json
+{
+  "id_establecimiento": 1,
+  "habitaciones_ocupadas": [ /* habitaciones ocupadas antes de aplicar salidas */ ],
+  "habitaciones_con_permanencia": [ /* habitaciones que permanecen OCUPADA */ ],
+  "habitaciones_que_quedan_libres": [ /* habitaciones que pasan a LIBRE */ ],
+  "permanecen_sugeridos": [ /* huéspedes que permanecerán automáticamente */ ]
+}
+```
+
+#### `GET /api/v1/partes-diarias/borrador/{establecimiento_id}` *(`ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE`)*
+**Flujo Colaborativo Multi-Turno + Caché (06:00 AM a 06:00 AM / Cierre hasta las 11:59:59 AM del día siguiente)**:
+- Si se omite `?fecha=YYYY-MM-DD`, calcula automáticamente la jornada operativa actual (`06:00 AM` del día `D` hasta las `05:59:59 AM` del día `D+1`).
+- Persiste el borrador en PostgreSQL (`estado: "BORRADOR"`) con aceleración mediante **caché TTL en memoria** e invalidación inmediata en cada cambio.
+- Permite que **2 o más dependientes en distintos turnos** continúen exactamente donde dejó el turno anterior sin perder datos ni pisarse entre sí (cada fila guarda `registrado_por` y la cabecera mantiene `version` para **concurrencia optimista**).
+- Devuelve `ventana_inicio`, `ventana_fin`, `plazo_limite_envio` (`11:59:59 AM` del día siguiente), `en_plazo`, `segundos_restantes`, `desde_cache` y `parte_diaria`.
+
+#### `POST /api/v1/partes-diarias/borrador/{establecimiento_id}/movimientos` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
+Agrega **atómicamente** una fila (`LLEGO`, `SALIO` o `PERMANECE`) al borrador de la jornada sin sobrescribir los registros de otros dependientes. Valida capacidad máxima y plazo `< 12:00 PM` del día siguiente (rechaza con `422 PLAZO_VENCIDO` si expiró). Query opcional: `?fecha=YYYY-MM-DD`.
+
+#### `DELETE /api/v1/partes-diarias/borrador/{establecimiento_id}/movimientos/{detalle_id}` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
+Elimina una fila específica del borrador (solo si sigue en `BORRADOR` y dentro del plazo).
+
+#### `PATCH /api/v1/partes-diarias/borrador/{establecimiento_id}` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
+Actualiza `sin_movimiento` (`S/M`) u `observaciones`. Acepta `"version_esperada"` para **concurrencia optimista** (si otro dependiente modificó el borrador, devuelve `409 VERSION_CONFLICT` para que Angular recargue).
+
+#### `POST /api/v1/partes-diarias/borrador/{establecimiento_id}/enviar` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
+Cierra y sella definitivamente el borrador (`BORRADOR` → `ENVIADA`) antes de las `12:00 PM` del día siguiente, sincroniza el estado `LIBRE`/`OCUPADA` de todas las habitaciones e invalida la caché:
+```json
+{
+  "fecha": "2026-12-21",
+  "version_esperada": 2,
+  "autocompletar_permanecen": true,
+  "requerir_respaldo": true
+}
+```
+> El respaldo físico puede adjuntarse mediante `POST /api/v1/partes-diarias/{parte_id}/respaldo` mientras el registro está en `BORRADOR` y luego llamar a `/enviar` con `"requerir_respaldo": true`.
 
 #### `POST /api/v1/partes-diarias/{parte_id}/respaldo` *(`DEPENDIENTE`, `GERENTE_PROPIETARIO`)*
 Adjunta el archivo de respaldo físico escaneado/fotografiado mediante **`multipart/form-data`** (campo `file`).
@@ -473,6 +573,33 @@ export interface UsuarioMe {
   rol: Rol;
   estado: EstadoUsuario;
   ultimo_acceso: string | null;
+}
+
+export interface TipoHabitacion {
+  id: number;
+  tipo_habitacion: string;
+  descripcion: string | null;
+}
+
+export interface HabitacionEstablecimientoCreate {
+  id_tipohabitacion: number;
+  nro_pieza: string;
+  descripcion?: string | null;
+}
+
+export interface HabitacionEstablecimientoLoteCreate {
+  id_tipohabitacion: number;
+  nros_pieza: string[];
+  descripcion?: string | null;
+}
+
+export interface HabitacionEstablecimiento {
+  id: number;
+  id_establecimiento: number;
+  id_tipohabitacion: number;
+  nro_pieza: string;
+  descripcion: string | null;
+  tipo_habitacion: TipoHabitacion | null;
 }
 
 export interface ParteDiariaDetalleCreate {

@@ -5,11 +5,12 @@ import {
 } from './partes-diarias.service';
 
 describe('PartesDiariasService — Anti-BOPLA payload builder', () => {
-  it('limpia campos sobrantes para SALIO y normaliza hora HH:mm a HH:mm:00', () => {
+  it('limpia campos sobrantes para SALIO, incluye id_habitacionestablecimiento y normaliza hora', () => {
     const out = sanitizeDetalleForApi({
       tipo_movimiento: 'SALIO',
       hora_movimiento: '09:00',
       nombre_completo: '  Araceli Salome Chinche  ',
+      id_habitacionestablecimiento: 2,
       edad: 30,
       nro_ci_pasaporte: '999999',
     });
@@ -18,6 +19,7 @@ describe('PartesDiariasService — Anti-BOPLA payload builder', () => {
       tipo_movimiento: 'SALIO',
       hora_movimiento: '09:00:00',
       nombre_completo: 'Araceli Salome Chinche',
+      id_habitacionestablecimiento: 2,
     });
   });
 
