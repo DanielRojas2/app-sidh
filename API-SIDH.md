@@ -550,6 +550,23 @@ Genera el reporte equivalente al formulario físico para una fecha y establecimi
 }
 ```
 
+### 4.8 Flujo 5 — Estadísticas Hoteleras Mensuales (`/api/v1/estadisticas-hoteleras`)
+
+Genera automáticamente el formulario oficial mensual **Estadísticas Hoteleras** (Secciones A, B, C, Matriz `Días 1..31 × Nacionalidades [I/P]` y cuadro `RESUMEN` Nacionales vs. Extranjeros) a partir de las **Partes Diarias `ENVIADA`** y la capacidad de habitaciones (`total_plazas_camas`) del establecimiento.
+
+- **Plazo límite legal**: hasta el **día 5 del mes siguiente a las `23:59:59`** (hora `America/La_Paz`). Pasada esa fecha/hora devuelve `422 PLAZO_VENCIDO`.
+- **Seguridad del respaldo**: mismas garantías criptográficas (`magic bytes`, `SHA-256` único global cruzado con Partes Diarias, `HMAC-SHA256` y metadatos).
+
+| Método | Ruta | Acceso | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/estadisticas-hoteleras/previsualizar/{establecimiento_id}?anio=2026&mes=8` | `ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Calcula en tiempo real la matriz completa, `plazo_limite_entrega`, `en_plazo` y `segundos_restantes` antes de confirmar. |
+| `POST` | `/api/v1/estadisticas-hoteleras` | `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Genera y guarda el snapshot mensual (`1` por establecimiento/año/mes). Solo requiere `id_establecimiento`, `anio`, `mes`, `ciudad`, `empleados_permanentes`, `empleados_eventuales`. |
+| `POST` | `/api/v1/estadisticas-hoteleras/{id}/respaldo` | `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Adjunta respaldo físico (`multipart/form-data`, campo `file`: JPG/PNG/WEBP/PDF) con SHA-256 + HMAC. |
+| `GET` | `/api/v1/estadisticas-hoteleras/{id}/respaldo` | `ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Descarga/previsualiza el archivo binario original (`responseType: 'blob'`). |
+| `GET` | `/api/v1/estadisticas-hoteleras/{id}/verificar-respaldo` | `ADMIN`, `GERENTE_PROPIETARIO` | Audita la integridad criptográfica (`integro: true/false`). |
+| `GET` | `/api/v1/estadisticas-hoteleras` | `ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Lista estadísticas generadas (filtros: `establecimiento_id`, `anio`, `mes`). |
+| `GET` | `/api/v1/estadisticas-hoteleras/{id}` | `ADMIN`, `GERENTE_PROPIETARIO`, `DEPENDIENTE` | Obtiene una estadística mensual completa con `datos_calculados`. |
+
 ---
 
 ## 5. Guía de Integración para Angular 22

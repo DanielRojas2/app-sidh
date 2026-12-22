@@ -58,6 +58,14 @@ import { FechaBoPipe } from '../../../shared/pipes/fecha-bo.pipe';
           <span>Revisa días anteriores y fotos</span>
         </a>
 
+        <a routerLink="/estadisticas-hoteleras" class="shortcut-card">
+          <div class="sc-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <strong>Estadísticas Mensuales</strong>
+          <span>Genera tu formulario antes del 6</span>
+        </a>
+
         <a routerLink="/gerente/establecimientos" class="shortcut-card">
           <div class="sc-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/></svg>

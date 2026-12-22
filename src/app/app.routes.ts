@@ -160,6 +160,16 @@ export const routes: Routes = [
         ],
       },
 
+      // ESTADÍSTICAS HOTELERAS MENSUALES (Flujo 5)
+      {
+        path: 'estadisticas-hoteleras',
+        loadComponent: () =>
+          import('./features/estadisticas-hoteleras/estadisticas-hoteleras.component').then(
+            (m) => m.EstadisticasHotelerasComponent
+          ),
+        title: 'Estadísticas Hoteleras — SIDH Oruro',
+      },
+
       // Perfil (datos de cuenta + cambiar contraseña)
       {
         path: 'perfil',

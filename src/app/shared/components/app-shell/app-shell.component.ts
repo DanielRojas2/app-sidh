@@ -21,12 +21,14 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Dependientes', shortLabel: 'Personal', route: '/admin/dependientes', icon: 'users', roles: ['ADMIN'] },
   { label: 'Partes Diarias', shortLabel: 'Partes', route: '/partes-diarias', icon: 'list', roles: ['ADMIN'], mobilePrimary: true },
   { label: 'Resumen Diario', shortLabel: 'Resumen', route: '/partes-diarias/resumen', icon: 'report', roles: ['ADMIN'], mobilePrimary: true },
+  { label: 'Estadísticas Hoteleras', shortLabel: 'Estadíst.', route: '/estadisticas-hoteleras', icon: 'report', roles: ['ADMIN'] },
 
   // GERENTE_PROPIETARIO
   { label: 'Panel Principal', shortLabel: 'Inicio', route: '/gerente/dashboard', icon: 'home', roles: ['GERENTE_PROPIETARIO'], mobilePrimary: true },
   { label: 'Nueva Parte Diaria', shortLabel: 'Registrar', route: '/partes-diarias/nueva', icon: 'plus', roles: ['GERENTE_PROPIETARIO'], mobilePrimary: true },
   { label: 'Partes Diarias', shortLabel: 'Partes', route: '/partes-diarias', icon: 'list', roles: ['GERENTE_PROPIETARIO'], mobilePrimary: true },
   { label: 'Resumen Diario', shortLabel: 'Resumen', route: '/partes-diarias/resumen', icon: 'report', roles: ['GERENTE_PROPIETARIO'] },
+  { label: 'Estadísticas Hoteleras', shortLabel: 'Mensual', route: '/estadisticas-hoteleras', icon: 'report', roles: ['GERENTE_PROPIETARIO'] },
   { label: 'Establecimientos', shortLabel: 'Hoteles', route: '/gerente/establecimientos', icon: 'building', roles: ['GERENTE_PROPIETARIO'] },
   { label: 'Habitaciones', shortLabel: 'Piezas', route: '/gerente/habitaciones', icon: 'bed', roles: ['GERENTE_PROPIETARIO'] },
   { label: 'Dependientes', shortLabel: 'Personal', route: '/gerente/dependientes', icon: 'users', roles: ['GERENTE_PROPIETARIO'], mobilePrimary: true },
@@ -35,7 +37,8 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Inicio', shortLabel: 'Inicio', route: '/dependiente/inicio', icon: 'home', roles: ['DEPENDIENTE'], mobilePrimary: true },
   { label: 'Registrar Parte', shortLabel: 'Registrar', route: '/partes-diarias/nueva', icon: 'plus', roles: ['DEPENDIENTE'], mobilePrimary: true },
   { label: 'Partes Diarias', shortLabel: 'Partes', route: '/partes-diarias', icon: 'list', roles: ['DEPENDIENTE'], mobilePrimary: true },
-  { label: 'Resumen Diario', shortLabel: 'Resumen', route: '/partes-diarias/resumen', icon: 'report', roles: ['DEPENDIENTE'], mobilePrimary: true },
+  { label: 'Estadísticas Hoteleras', shortLabel: 'Mensual', route: '/estadisticas-hoteleras', icon: 'report', roles: ['DEPENDIENTE'], mobilePrimary: true },
+  { label: 'Resumen Diario', shortLabel: 'Resumen', route: '/partes-diarias/resumen', icon: 'report', roles: ['DEPENDIENTE'] },
 ];
 
 @Component({

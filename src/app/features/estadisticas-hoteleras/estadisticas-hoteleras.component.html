@@ -1,0 +1,484 @@
+<div class="est-wrapper">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Estadísticas Hoteleras</h1>
+      <p class="page-subtitle">Formulario mensual oficial (entrega antes del día 6 del mes siguiente).</p>
+    </div>
+    @if (sheet()) {
+      <button type="button" class="btn btn-primary btn-sm" (click)="verPdf()" [disabled]="generatingPdf()">
+        {{ generatingPdf() ? 'Generando PDF...' : 'Ver Formulario PDF' }}
+      </button>
+    }
+  </div>
+
+  <!-- VISTA OPERATIVA (GERENTE / DEPENDIENTE) -->
+  @if (!isAdmin()) {
+    <section class="card mb-2" style="border-top: 3px solid var(--sidh-primary);">
+      <div class="flex-between mb-1" style="flex-wrap: wrap;">
+        <h2 class="sec-title">1. Datos para Generar el Formulario</h2>
+      </div>
+
+      <form [formGroup]="form">
+        <div class="grid-3">
+          <div class="form-group">
+            <label class="form-label">Establecimiento</label>
+            @if (establecimientos().length > 1) {
+              <select class="form-select" formControlName="id_establecimiento" (ngModelChange)="onPeriodOrEstChange()">
+                @for (est of establecimientos(); track est.id) {
+                  <option [ngValue]="est.id">{{ est.nombre }}</option>
+                }
+              </select>
+            } @else {
+              <div class="readonly-box">{{ currentEstNombre() || 'Cargando...' }}</div>
+            }
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="eh-mes">Mes <span class="req">*</span></label>
+            <select id="eh-mes" class="form-select" formControlName="mes" (ngModelChange)="onPeriodOrEstChange()">
+              @for (m of meses; track m.value) {
+                <option [ngValue]="m.value" [disabled]="isMesDisabled(m.value)">
+                  {{ m.label }}
+                </option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="eh-anio">Año <span class="req">*</span></label>
+            <select id="eh-anio" class="form-select" formControlName="anio" (ngModelChange)="onPeriodOrEstChange()">
+              @for (a of anios; track a) {
+                <option [ngValue]="a">{{ a }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <p class="period-hint">{{ periodRuleHint() }}</p>
+
+        <div class="grid-4 mt-1">
+          <div class="form-group">
+            <label class="form-label" for="eh-num">N° de Formulario <span class="req">*</span></label>
+            <input
+              id="eh-num"
+              type="text"
+              class="form-control"
+              formControlName="numero_formulario"
+              placeholder="Ej. 000360"
+              maxlength="20"
+            />
+            @if (form.controls.numero_formulario.touched && form.controls.numero_formulario.invalid) {
+              <span class="field-error">Ingresa el número del formulario físico.</span>
+            }
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="eh-ciudad">Ciudad <span class="req">*</span></label>
+            <input id="eh-ciudad" type="text" class="form-control" formControlName="ciudad" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="eh-perm">Empleados permanentes <span class="req">*</span></label>
+            <input id="eh-perm" type="number" min="0" class="form-control" formControlName="empleados_permanentes" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="eh-even">Empleados eventuales <span class="req">*</span></label>
+            <input id="eh-even" type="number" min="0" class="form-control" formControlName="empleados_eventuales" />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-primary btn-block big-btn"
+          (click)="generarFormulario()"
+          [disabled]="generating()"
+        >
+          @if (generating()) {
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Generando formulario con las Partes Diarias del mes...</span>
+          } @else {
+            <span>Generar Formulario de {{ getMesNombre(form.controls.mes.value) }} {{ form.controls.anio.value }}</span>
+          }
+        </button>
+      </form>
+    </section>
+  }
+
+  <!-- VISTA ADMIN: FILTROS Y LISTADO GLOBAL -->
+  @if (isAdmin()) {
+    <section class="data-panel mb-2">
+      <div class="data-toolbar">
+        <div class="filters-row">
+          <select class="form-select filter-ctrl" [(ngModel)]="filtroEstId" (ngModelChange)="cargarHistorial()">
+            <option [ngValue]="null">Todos los establecimientos</option>
+            @for (est of establecimientos(); track est.id) {
+              <option [ngValue]="est.id">{{ est.nombre }}</option>
+            }
+          </select>
+          <select class="form-select filter-ctrl" [(ngModel)]="filtroMes" (ngModelChange)="cargarHistorial()">
+            <option [ngValue]="null">Todos los meses</option>
+            @for (m of meses; track m.value) {
+              <option [ngValue]="m.value">{{ m.label }}</option>
+            }
+          </select>
+          <select class="form-select filter-ctrl" [(ngModel)]="filtroAnio" (ngModelChange)="cargarHistorial()">
+            <option [ngValue]="null">Todos los años</option>
+            @for (a of anios; track a) {
+              <option [ngValue]="a">{{ a }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (loadingList()) {
+        <div class="empty-msg">Cargando estadísticas hoteleras...</div>
+      } @else if (historial().length === 0) {
+        <div class="empty-msg">No se encontraron formularios mensuales para estos filtros.</div>
+      } @else {
+        <div class="table-wrap">
+          <table class="sidh-table">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Establecimiento</th>
+                <th>Personal</th>
+                <th>Respaldo</th>
+                <th style="text-align: right;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of historial(); track item.id) {
+                <tr [class.row-active]="activeForm()?.id === item.id">
+                  <td><strong>{{ getMesNombre(item.mes) }} {{ item.anio }}</strong></td>
+                  <td>{{ getEstNombre(item.id_establecimiento) }}</td>
+                  <td>{{ item.empleados_permanentes + item.empleados_eventuales }} emp.</td>
+                  <td>
+                    <span class="photo-tag" [class.ok]="!!item.respaldo">
+                      {{ item.respaldo ? '✓ Adjunto' : 'Pendiente' }}
+                    </span>
+                  </td>
+                  <td style="text-align: right;">
+                    <div class="flex-wrap" style="justify-content: flex-end;">
+                      <button type="button" class="btn btn-secondary btn-sm" (click)="abrirDetalle(item)">
+                        Ver formulario
+                      </button>
+                      @if (item.respaldo) {
+                        <button type="button" class="btn btn-soft btn-sm" (click)="verRespaldoEnNuevaVentana(item.id)">
+                          Ver respaldo
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- FORMULARIO DINÁMICO GENERADO DE ESTADÍSTICAS HOTELERAS -->
+  @if (sheet(); as s) {
+    <section class="official-sheet mb-2">
+      <!-- Encabezado Institucional -->
+      <header class="sheet-header">
+        <div class="sheet-brand">
+          <img src="images/logos/culturas-circular-240.png" alt="SIDH Oruro" class="sheet-logo" />
+          <div class="sheet-brand-text">
+            <strong>CÁMARA DEPARTAMENTAL DE HOTELERÍA - ORURO</strong>
+            <span>GOBIERNO AUTÓNOMO DEPARTAMENTAL DE ORURO · SIDH</span>
+          </div>
+        </div>
+
+        <div class="sheet-title-wrap">
+          <h2>ESTADÍSTICAS HOTELERAS</h2>
+        </div>
+
+        <div class="sheet-folio">
+          <span class="folio-num">{{ s.numeroFormulario }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="verPdf()" [disabled]="generatingPdf()">
+            {{ generatingPdf() ? 'PDF...' : 'Ver PDF' }}
+          </button>
+        </div>
+      </header>
+
+      <!-- Secciones A, B y C (Habitaciones dinámicas del establecimiento, incluyendo tipos extra) -->
+      <div class="sheet-sections-grid">
+        <div class="sheet-box">
+          <span class="section-badge">A</span>
+          <div class="box-grid-2">
+            <div class="field-line">
+              <span class="f-label">Mes:</span>
+              <span class="f-val">{{ s.seccionA.mes }}</span>
+            </div>
+            <div class="field-line">
+              <span class="f-label">Año:</span>
+              <span class="f-val">{{ s.seccionA.anio }}</span>
+            </div>
+          </div>
+          <div class="field-line">
+            <span class="f-label">Ciudad:</span>
+            <span class="f-val">{{ s.seccionA.ciudad }}</span>
+          </div>
+          <div class="field-line">
+            <span class="f-label">Nombre del Establecimiento:</span>
+            <span class="f-val strong">{{ s.seccionA.nombre }}</span>
+          </div>
+          <div class="field-line">
+            <span class="f-label">Dirección:</span>
+            <span class="f-val">{{ s.seccionA.direccion }}</span>
+          </div>
+          <div class="field-line">
+            <span class="f-label">Categoría:</span>
+            <span class="f-val">{{ s.seccionA.categoria }}</span>
+          </div>
+        </div>
+
+        <div class="sheet-box">
+          <span class="section-badge">B</span>
+          <div class="box-title-spacer">PERSONAL DEL ESTABLECIMIENTO</div>
+          <div class="field-line">
+            <span class="f-label">EMPLEADOS PERMANENTES:</span>
+            <span class="f-val num">{{ s.seccionB.permanentes || '—' }}</span>
+          </div>
+          <div class="field-line">
+            <span class="f-label">EMPLEADOS EVENTUALES:</span>
+            <span class="f-val num">{{ s.seccionB.eventuales || '—' }}</span>
+          </div>
+          <div class="field-line total-line">
+            <span class="f-label">TOTAL NÚMERO DE EMPLEADOS:</span>
+            <span class="f-val num strong">{{ s.seccionB.total }}</span>
+          </div>
+        </div>
+
+        <div class="sheet-box">
+          <span class="section-badge">C</span>
+          <div class="box-title-spacer">HABITACIONES DEL ESTABLECIMIENTO</div>
+          @if (s.seccionC.tipos.length > 0) {
+            <div class="box-grid-2">
+              @for (hab of s.seccionC.tipos; track hab.tipo) {
+                <div class="field-line">
+                  <span class="f-label">{{ hab.tipo }}:</span>
+                  <span class="f-val num">{{ hab.cantidad }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <span class="text-muted" style="font-size: 0.74rem;">Sin tipos de habitación registrados.</span>
+          }
+          <div class="field-line total-line mt-xs">
+            <span class="f-label">Total Número de Habitaciones:</span>
+            <span class="f-val num strong">{{ s.seccionC.totalHabitaciones }}</span>
+          </div>
+          <div class="field-line total-line">
+            <span class="f-label">Total Número de Plazas (CAMAS):</span>
+            <span class="f-val num strong">{{ s.seccionC.totalPlazas }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chips por país registrado -->
+      @if (s.columnas.length > 0) {
+        <div class="country-chips mb-1">
+          @for (col of s.columnas; track col.key) {
+            <span class="country-chip" [class.bol]="col.isBolivia">
+              <strong>{{ col.label }}</strong>: {{ col.totalI }} I · {{ col.totalP }} P
+            </span>
+          }
+        </div>
+
+        <!-- Matriz Dinámica: solo países y días con movimiento real -->
+        <div class="official-matrix-wrap">
+          <table class="official-matrix">
+            <thead>
+              <tr>
+                <th class="sticky-col">NACIONALIDAD</th>
+                @for (col of s.columnas; track col.key) {
+                  <th colspan="2" class="th-country">{{ col.label }}</th>
+                }
+              </tr>
+              <tr>
+                <th class="sticky-col">DÍAS</th>
+                @for (col of s.columnas; track col.key) {
+                  <th class="th-sub" title="Ingreso (Entrada)">I</th>
+                  <th class="th-sub" title="Permanentes (Pernoctación)">P</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (fila of s.filasDias; track fila.dia) {
+                <tr>
+                  <td class="sticky-col td-dia">{{ fila.dia }}</td>
+                  @for (celda of fila.celdas; track $index) {
+                    <td class="td-val" [class.val-active-i]="celda.i > 0">
+                      {{ celda.i || '' }}
+                    </td>
+                    <td class="td-val" [class.val-active-p]="celda.p > 0">
+                      {{ celda.p || '' }}
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="row-totals">
+                <td class="sticky-col td-tot-label">TOTALES</td>
+                @for (col of s.columnas; track col.key) {
+                  <td class="val-active-i">{{ col.totalI || '' }}</td>
+                  <td class="val-active-p">{{ col.totalP || '' }}</td>
+                }
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      } @else {
+        <div class="empty-matrix">
+          No se registraron movimientos de huéspedes en las Partes Diarias de este período.
+        </div>
+      }
+
+      <!-- Pie Oficial: Referencias + Sellos + Cuadro RESUMEN -->
+      <footer class="sheet-footer">
+        <div class="sheet-refs">
+          <div class="ref-line">
+            <strong>REFERENCIAS:</strong>
+            <span><strong>I</strong> = INGRESO (ENTRADA) · <strong>P</strong> = PERMANENTES (PERNOCTACIÓN)</span>
+          </div>
+          <p class="ref-legal">
+            ESTE FORMULARIO DEBE SER ENTREGADO A LA REPRESENTACIÓN REGIONAL DE LA SECRETARÍA NACIONAL DE TURISMO ANTES DEL DÍA 6 DEL MES SIGUIENTE.
+          </p>
+        </div>
+
+        <div class="sheet-stamps">
+          <div class="stamp-slot">SELLO DEL ESTABLECIMIENTO</div>
+          <div class="stamp-slot">PERSONAL RESPONSABLE</div>
+          <div class="stamp-slot">FECHA DE RECEPCIÓN Y SELLO</div>
+        </div>
+
+        <div class="sheet-resumen">
+          <table class="resumen-table">
+            <thead>
+              <tr>
+                <th>RESUMEN</th>
+                <th>NALS.</th>
+                <th>EXTR.</th>
+                <th>TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="r-label">INGRESO</td>
+                <td>{{ s.resumen.nalsIngreso }}</td>
+                <td>{{ s.resumen.extrIngreso }}</td>
+                <td class="r-strong">{{ s.resumen.totalIngreso }}</td>
+              </tr>
+              <tr>
+                <td class="r-label">PERMANENCIA</td>
+                <td>{{ s.resumen.nalsPermanencia }}</td>
+                <td>{{ s.resumen.extrPermanencia }}</td>
+                <td class="r-strong">{{ s.resumen.totalPermanencia }}</td>
+              </tr>
+              <tr class="r-total-row">
+                <td class="r-label">TOTAL</td>
+                <td>{{ s.resumen.nalsTotal }}</td>
+                <td>{{ s.resumen.extrTotal }}</td>
+                <td class="r-grand">{{ s.resumen.granTotal }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </footer>
+    </section>
+  }
+
+  <!-- PASO 2: ADJUNTAR FOTO / PDF DEL FORMULARIO FÍSICO -->
+  @if (activeForm(); as current) {
+    <section class="card mb-2">
+      <div class="flex-between mb-1" style="flex-wrap: wrap;">
+        <div>
+          <h2 class="sec-title">2. Respaldo del Formulario Físico</h2>
+          <p class="text-muted" style="margin: 0.15rem 0 0; font-size: 0.82rem;">
+            {{ current.respaldo ? 'Respaldo físico cargado correctamente.' : 'Toma una fotografía clara del formulario físico firmado o sube un PDF.' }}
+          </p>
+        </div>
+
+        @if (current.respaldo) {
+          <button type="button" class="btn btn-soft btn-sm" (click)="verRespaldoEnNuevaVentana(current.id)">
+            Ver respaldo en nueva ventana
+          </button>
+        }
+      </div>
+
+      @if (!current.respaldo && !isAdmin()) {
+        @if (selectedFile(); as file) {
+          <div class="file-preview-box mt-2 mb-2">
+            @if (localPreviewUrl(); as imgUrl) {
+              <img [src]="imgUrl" alt="Vista previa del formulario físico" class="preview-thumb" />
+            } @else {
+              <div class="pdf-badge">PDF</div>
+            }
+            <div class="file-meta">
+              <strong>{{ file.name }}</strong>
+              <span>{{ formatSize(file.size) }}</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="clearSelectedFile()">Cambiar</button>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            (click)="subirRespaldo()"
+            [disabled]="uploadingRespaldo()"
+          >
+            @if (uploadingRespaldo()) {
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Subiendo respaldo...</span>
+            } @else {
+              <span>Subir Foto del Formulario Físico</span>
+            }
+          </button>
+        } @else {
+          <div class="respaldo-drop mt-2" (drop)="onFileDrop($event)" (dragover)="onDragOver($event)">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              capture="environment"
+              (change)="onFileSelected($event)"
+              aria-label="Tomar foto o subir PDF del formulario físico"
+            />
+            <p class="drop-title">Toca aquí para tomar foto del formulario o subir PDF</p>
+            <p class="drop-sub">JPG, PNG, WEBP o PDF · Máximo {{ maxRespaldoMb }} MB</p>
+          </div>
+        }
+      }
+    </section>
+  }
+
+  <!-- HISTORIAL DEL USUARIO (GERENTE / DEPENDIENTE) -->
+  @if (!isAdmin() && historial().length > 0) {
+    <section class="data-panel">
+      <div class="data-toolbar">
+        <strong style="font-size: 0.9rem;">Formularios Mensuales Anteriores</strong>
+      </div>
+      <div class="hist-cards">
+        @for (item of historial(); track item.id) {
+          <article class="hist-row">
+            <div>
+              <strong>{{ getMesNombre(item.mes) }} {{ item.anio }}</strong>
+              <span class="text-muted" style="display: block; font-size: 0.76rem;">
+                Generado el {{ item.creado_en | fechaBo }}
+              </span>
+            </div>
+            <div class="flex-wrap">
+              <span class="photo-tag" [class.ok]="!!item.respaldo">
+                {{ item.respaldo ? '✓ Foto lista' : 'Falta foto' }}
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="abrirDetalle(item)">
+                Abrir
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+  }
+</div>

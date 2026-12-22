@@ -338,3 +338,76 @@ export interface VerificacionRespaldo {
   respaldo_sha256: string | null;
   motivos: string[];
 }
+
+// --- Estadísticas Hoteleras Mensuales (Flujo 5) ---
+export interface EstadisticaHoteleraCreate {
+  id_establecimiento: number;
+  anio: number;
+  mes: number;
+  ciudad: string;
+  empleados_permanentes: number;
+  empleados_eventuales: number;
+  numero_formulario?: string | null;
+}
+
+export interface EstadisticaNacionalidadTotales {
+  nacionalidad?: string;
+  codificacion?: string;
+  nombre?: string;
+  ingresos?: number;
+  permanencias?: number;
+  i?: number;
+  p?: number;
+}
+
+export interface EstadisticaDatosCalculados {
+  seccion_a?: Record<string, unknown>;
+  seccion_b?: Record<string, unknown>;
+  seccion_c?: Record<string, unknown>;
+  columnas?: Array<{ key?: string; label?: string; nombre?: string; codificacion?: string } | string>;
+  nacionalidades?: Array<{ key?: string; label?: string; nombre?: string; codificacion?: string } | string>;
+  matriz?: Record<string, Record<string, { i?: number; p?: number; I?: number; P?: number; ingresos?: number; permanencias?: number }>> | Array<Record<string, unknown>>;
+  filas?: Array<Record<string, unknown>>;
+  totales_por_nacionalidad?: Record<string, { i?: number; p?: number; I?: number; P?: number; ingresos?: number; permanencias?: number }>;
+  resumen?: {
+    nacionales?: { ingreso?: number; ingresos?: number; permanencia?: number; permanencias?: number; total?: number };
+    extranjeros?: { ingreso?: number; ingresos?: number; permanencia?: number; permanencias?: number; total?: number };
+    total?: { ingreso?: number; ingresos?: number; permanencia?: number; permanencias?: number; total?: number };
+    ingreso?: { nals?: number; nacionales?: number; extr?: number; extranjeros?: number; total?: number };
+    permanencia?: { nals?: number; nacionales?: number; extr?: number; extranjeros?: number; total?: number };
+    totales?: { nals?: number; nacionales?: number; extr?: number; extranjeros?: number; total?: number };
+  };
+  [key: string]: unknown;
+}
+
+export interface EstadisticaHotelera {
+  id: number;
+  id_establecimiento: number;
+  numero_formulario?: string | null;
+  anio: number;
+  mes: number;
+  ciudad: string;
+  empleados_permanentes: number;
+  empleados_eventuales: number;
+  total_empleados?: number;
+  total_habitaciones?: number;
+  total_plazas_camas?: number;
+  datos_calculados?: EstadisticaDatosCalculados | null;
+  respaldo: string | null;
+  respaldo_nombre_original?: string | null;
+  respaldo_mime_type?: string | null;
+  creado_en: string;
+  actualizado_en?: string;
+}
+
+export interface EstadisticaPrevisualizacionResponse {
+  id_establecimiento?: number;
+  anio?: number;
+  mes?: number;
+  plazo_limite_entrega?: string;
+  en_plazo: boolean;
+  segundos_restantes?: number;
+  datos_calculados?: EstadisticaDatosCalculados;
+  estadistica?: EstadisticaHotelera | null;
+  [key: string]: unknown;
+}
