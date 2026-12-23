@@ -1,0 +1,147 @@
+name: CI/CD — SIDH Oruro (Angular PWA)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+# Principio de mínimo privilegio (OWASP CI/CD / ISO 27001)
+permissions:
+  contents: read
+
+# Cancela ejecuciones redundantes en la misma rama/PR (sin cancelar despliegues en producción)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  # ============================================================================
+  # 1. INTEGRACIÓN CONTINUA (CI): Seguridad, Tests Unitarios y Build PWA
+  # ============================================================================
+  ci:
+    name: Validar, Probar y Compilar (PWA)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Instalar dependencias (reproducible)
+        run: npm ci
+
+      - name: Auditoría de vulnerabilidades en dependencias de producción (OWASP A03)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+      - name: Ejecutar pruebas unitarias (Vitest)
+        run: npm test -- --watch=false
+
+      - name: Compilar aplicación Angular PWA (Producción)
+        run: npm run build
+
+      - name: Verificar artefactos críticos de PWA y Reverse Proxy
+        run: |
+          test -f dist/app-sidh/browser/index.html
+          test -f dist/app-sidh/browser/ngsw-worker.js
+          test -f dist/app-sidh/browser/manifest.webmanifest
+          echo "Artefactos PWA verificados correctamente."
+
+      - name: Subir artefacto de compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: sidh-pwa-dist-${{ github.sha }}
+          path: dist/app-sidh/browser/
+          retention-days: 14
+          if-no-files-found: error
+
+  # ============================================================================
+  # 2. DESPLIEGUE CONTINUO (CD): Servidor Linux + Nginx Reverse Proxy
+  # ============================================================================
+  deploy:
+    name: Desplegar a Producción (Nginx)
+    runs-on: ubuntu-latest
+    needs: ci
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'))
+      || github.event_name == 'workflow_dispatch'
+    environment: production
+    timeout-minutes: 10
+
+    steps:
+      - name: Verificar secretos de despliegue configurados
+        id: check_secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Despliegue omitido: configure los secretos DEPLOY_HOST, DEPLOY_USER y DEPLOY_SSH_KEY en Settings → Environments → production."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Descargar artefacto compilado
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: sidh-pwa-dist-${{ github.sha }}
+          path: dist/app-sidh/browser/
+
+      - name: Configurar clave SSH efímera
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${DEPLOY_PORT:-22}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sincronizar bundle PWA vía rsync sobre SSH
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          TARGET_PATH="${DEPLOY_PATH:-/var/www/sidh/browser}"
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/id_deploy -p ${DEPLOY_PORT:-22} -o StrictHostKeyChecking=yes" \
+            dist/app-sidh/browser/ \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:${TARGET_PATH}/"
+
+      - name: Recargar Nginx y limpiar clave SSH
+        if: always() && steps.check_secrets.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          if [ -f ~/.ssh/id_deploy ]; then
+            ssh -i ~/.ssh/id_deploy -p "${DEPLOY_PORT:-22}" -o StrictHostKeyChecking=yes \
+              "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo nginx -t && sudo systemctl reload nginx" || true
+            shred -u ~/.ssh/id_deploy 2>/dev/null || rm -f ~/.ssh/id_deploy
+          fi

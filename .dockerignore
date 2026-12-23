@@ -1,0 +1,30 @@
+# Dependencias y artefactos de compilación
+node_modules
+dist
+.angular
+.cache
+coverage
+tmp
+out-tsc
+
+# Control de versiones y CI/CD
+.git
+.gitignore
+.github
+
+# Entornos y secretos locales
+.env
+.env.*
+
+# Documentación y archivos de desarrollo local
+*.md
+proxy.conf.json
+.editorconfig
+.vscode
+.idea
+
+# Logs y archivos temporales del SO
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,64 @@
+# Plantilla Nginx para contenedor Docker (unprivileged :8080) — SIDH Oruro
+# Reverse Proxy Same-Origin hacia el backend FastAPI (${API_UPSTREAM})
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Tamaño máximo acorde a MAX_RESPALDO_SIZE_MB del backend
+    client_max_body_size 15M;
+    server_tokens off;
+
+    # Compresión gzip para carga rápida en redes móviles
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/manifest+json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Cabeceras de seguridad endurecidas (OWASP Top 10 2025 / ISO 27001 / PISI)
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=()" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';" always;
+
+    # Reverse Proxy API REST (Same-Origin, sin CORS)
+    location /api/ {
+        proxy_pass ${API_UPSTREAM}/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+    }
+
+    location = /health {
+        proxy_pass ${API_UPSTREAM}/health;
+        proxy_set_header Host $host;
+    }
+
+    # Service Worker y manifest sin caché agresivo para actualizaciones seguras (OWASP A08)
+    location = /ngsw-worker.js {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+    }
+
+    location = /manifest.webmanifest {
+        add_header Cache-Control "no-cache";
+    }
+
+    # Caché largo para assets con hash de Angular
+    location ~* \.(?:js|css|woff2|png|jpg|jpeg|webp|svg|ico)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA fallback Angular
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
